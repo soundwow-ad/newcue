@@ -1,7 +1,7 @@
-# 介面主題：固定明亮底色＋深色字（不跟系統深色模式走，同事電腦設深色時字太淡看不清）
+# 介面主題：淺紫底色＋深色字（固定 light，不跟系統深色模式走）
 [theme]
 base = "light"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#EEF2F7"
+backgroundColor = "#F3EEFB"
+secondaryBackgroundColor = "#E6DCF5"
 textColor = "#111111"
-primaryColor = "#1F6FEB"
+primaryColor = "#6F42C1"
