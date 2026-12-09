@@ -1221,7 +1221,7 @@ def main():
 
         # --- Main Content 邏輯 (輸入與報表) ---
         t1, t2 = st.columns([5, 1], vertical_alignment="bottom")
-        t1.title("📺 媒體 Cue 表生成器")
+        t1.title("CUE表生成器")
         with t2:
             ragic_ui.render_new_cue_button()
         
