@@ -379,6 +379,26 @@ st.set_page_config(
     page_title="Cue Sheet Pro"
 )
 
+# 字體加深：說明小字、欄位標題、側欄字預設偏淡灰，明亮底色下加深讓同事看清楚
+st.markdown(
+    """
+    <style>
+    [data-testid="stCaptionContainer"], .stCaption,
+    [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label {
+        color: #222222 !important;
+        opacity: 1 !important;
+    }
+    [data-testid="stWidgetLabel"] p { font-weight: 600; }
+    [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {
+        color: #111111;
+    }
+    /* 按鈕字維持原本顏色（主要按鈕是藍底白字） */
+    button [data-testid="stMarkdownContainer"] p { color: inherit; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # =============================================================================
 # Session State 初始化 (State Initialization)
 # =============================================================================
