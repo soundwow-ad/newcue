@@ -61,3 +61,12 @@
   3. 主管：`RAGIC_REVIEWERS` 設信箱 → CUE 管理資料夾、統計、營運加贈、抽查退回
 - 待 Jonathan：是否在 cue/2 加「存檔編號」欄（給欄位 ID）；業務代碼撞號時在 `RAGIC_SALES_CODES` 指定。
 - 已知限制：退回不自動刪訂檔、不寄通知；統計只算新程式存檔；待審／我的 CUE 清單掃全部紀錄（量大再優化）；代理商一鍵模板不支援加贈。
+
+## 開發規則（給接手的同事與 Claude Code；原寫在 Jonathan 個人設定，搬進 repo 共用）
+- 語言：一律繁體中文回覆；程式註解、commit message 也用繁體中文；commit message 寫「為什麼」。
+- 策略：MVP 先上、邊測邊改；新功能先寫 `docs/specs/<功能>.md` 再實作。
+- 紀錄：完成任務在 `docs/WORKLOG.md` 追加一條；「選 A 不選 B」的判斷記到 `docs/DECISIONS.md`。
+- 推之前：跑完整 `pytest`，**親眼讀到 0 failed** 才推（不要靠 `pytest | tail` 的 exit code）。**永遠不要 force push**。
+- 分支：同事推自己的分支，由 Jonathan 合併 `main`（`main` 推上去 Streamlit Cloud 就自動部署）。
+- 不進版控：報告、規劃書、截圖、測試題目、客戶資料等交付文件只留本機直接給人；Secrets 只放 Streamlit Cloud／本機 `.streamlit/secrets.toml`（已 gitignore）。
+- 公司 repo：`soundwow-ad/newcue`（remote 名 `company`）；舊個人 repo `gn00595067-rgb/newcue`（remote 名 `origin`）。
