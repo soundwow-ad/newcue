@@ -229,6 +229,9 @@ class _SheetLayout:
         for c in range(self.min_col, self.max_col + 1):
             letter = get_column_letter(c)
             dim = ws.column_dimensions.get(letter)
+            if dim is None:   # <col min=5 max=8> 一段設定多欄：openpyxl 只掛在第一欄（E），F～H 要從範圍找
+                dim = next((d for d in ws.column_dimensions.values()
+                            if d.min and d.max and d.min <= c <= d.max), None)
             if dim and dim.hidden:
                 w[c] = 0.0
             elif dim and dim.width:
@@ -377,6 +380,8 @@ def _draw_sheet_page(c, lay, scheme, rows, title_rows, scale, page_w, page_h,
                 x, yt, w, h = cell_rect(mg[0], mg[1], r2, mg[3])
             else:
                 x, yt, w, h = cell_rect(r, col, r, col)
+            if h <= 0 or w <= 0:   # 隱藏列／欄（整個合併範圍都隱藏）不畫字，免得疊到下一列
+                continue
             _draw_text(c, cell, scheme, x, yt, w, h)
 
     # 3) 框線（畫在最上層；避開合併內部線）

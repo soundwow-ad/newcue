@@ -98,3 +98,4 @@
 
 - 2026-12-09 介面改明亮主題：新增 `.streamlit/config.toml`（固定 light、白底、#111 深色字），app.py 加 CSS 加深說明小字／欄位標題（按鈕字不受影響）。
 - 2026-12-09 底色改淺紫（#F3EEFB，側欄／輸入框 #E6DCF5，主色紫 #6F42C1）。
+- 2026-12-09 專案CUE 新增「全家 三線音波 300萬 A專案（0930）」：總表範本型（`template_projects.py`，spec `docs/specs/範本型專案CUE.md`），158 個檔次／金額公式原樣保留並補快取值；pdf_render 修多欄共用寬度、隱藏列不畫字。完整 pytest 798 綠。

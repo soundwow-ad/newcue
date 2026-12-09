@@ -1308,8 +1308,12 @@ def main():
         if not _customer_bar(cue_mode):   # 宜歆 #7-1：選完模式、格式先確認客戶
             return
         if cue_mode == "專案CUE":
-            project_name = st.selectbox("專案", list(FIXED_PROJECTS), key="cue_fixed_project",
+            from template_projects import TEMPLATE_PROJECTS, render_template_project_cue
+            project_name = st.selectbox("專案", list(FIXED_PROJECTS) + list(TEMPLATE_PROJECTS), key="cue_fixed_project",
                                         help="走期、秒數、檔次與金額皆固定，只需填客戶資料。")
+            if project_name in TEMPLATE_PROJECTS:   # 總表範本型（公式保留）
+                render_template_project_cue(project_name, SALES_MAP)
+                return
             _render_fixed_project_cue(project_name, format_type, STORE_COUNTS_NUM, SALES_MAP, PRICING_DB, SEC_FACTORS, REGIONS_ORDER)
             return
         # 元朗＝交換合約專用抬頭：自動勾選且鎖定（宜歆 10/22 #4-2：交換依定價核算）
