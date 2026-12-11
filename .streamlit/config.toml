@@ -1,7 +1,7 @@
-# 介面主題：淺紫底色＋深色字（固定 light，不跟系統深色模式走）
+# 介面主題：明亮活潑的粉紫＋天藍（主畫面漸層見 app.py CSS）＋深色字（固定 light，不跟系統深色模式走）
 [theme]
 base = "light"
-backgroundColor = "#F3EEFB"
-secondaryBackgroundColor = "#E6DCF5"
+backgroundColor = "#FBF5FF"
+secondaryBackgroundColor = "#F1E6FF"
 textColor = "#111111"
-primaryColor = "#6F42C1"
+primaryColor = "#8B3DFF"

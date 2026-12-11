@@ -392,6 +392,19 @@ st.markdown(
     [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {
         color: #111111;
     }
+    /* 明亮活潑底色：主畫面粉紫→淡天藍漸層、側欄粉紫漸層、上方橫條透明 */
+    .stApp {
+        background: linear-gradient(135deg, #FFF0FA 0%, #F6EEFF 45%, #E8F4FF 100%) fixed;
+    }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stSidebar"] > div:first-child {
+        background: linear-gradient(180deg, #FCE7F6 0%, #EFE3FF 100%);
+    }
+    /* 輸入框白底、紫框，在漸層上比較清楚 */
+    [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] {
+        background-color: #FFFFFF !important;
+        border-color: #D9C2FF !important;
+    }
     /* 按鈕字維持原本顏色（主要按鈕是藍底白字） */
     button [data-testid="stMarkdownContainer"] p { color: inherit; }
     </style>
