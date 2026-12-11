@@ -102,3 +102,4 @@
 - 2026-12-09 依 Jonathan 要求先移除 0930 三線音波 A 專案（需求重新確認後再做；做法可參考 commit 419b023）。pdf_render 的多欄寬度／隱藏列修正保留。
 - 2026-12-11 修一般CUE Excel 專案價：全省 15秒＋30秒各自打包，Excel（東吳／聲活／鉑霖）卻把兩組合成一格、只顯示 15 秒金額（回報：64 萬 CUE 專案價只出現 400,340）。改為打包金額相同才合併（`excel_renderer._same_pkg`；固定專案多秒數共用專案價仍合併），HTML 預覽本來就對。新增 `tests/test_pkg_per_seconds.py`；完整 pytest 797 綠。
 - 2026-12-11 底色改明亮活潑：主畫面粉紫→淡天藍漸層、側欄粉紫漸層、主色亮紫 #8B3DFF、輸入框白底紫框（`.streamlit/config.toml`＋app.py CSS）。
+- 2026-12-11 底色再調亮：漸層改近白（#FFFAFE→#FCF9FF→#F5FBFF），側欄 #FFF5FC→#F8F3FF。
