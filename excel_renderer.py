@@ -24,6 +24,13 @@ from simple_reach import compute_reach_from_rows
 from simple_excel import fit_overflow_fonts
 
 
+def _same_pkg(prev, r):
+    """兩列是否同一個全省打包專案價格（合併同一格）：都是 is_pkg_member 且打包金額相同。
+    一般CUE 15秒／30秒各自打包、金額不同 → 分開顯示；固定專案多秒數共用同一專案價 → 合併。"""
+    return bool(prev and r and prev.get("is_pkg_member") and r.get("is_pkg_member")
+                and prev.get("nat_pkg_display") == r.get("nat_pkg_display"))
+
+
 def _text_width(texts, font_size=16):
     """一行放完最長文字所需欄寬。寬度單位≈11 級字一個半形字，全形算 2，左右各留邊。"""
     def units(t):
@@ -254,7 +261,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 ws.cell(curr_row, 5, f"{r['seconds']}秒").alignment = ALIGN_CENTER
                 rate = r['rate_display']; pkg = r['pkg_display']
                 if isinstance(rate, (int, float)): total_rate_sum += rate
-                if r.get("is_pkg_member"): pkg = r['nat_pkg_display'] if idx == 0 else None
+                if r.get("is_pkg_member"): pkg = r['nat_pkg_display'] if not _same_pkg(data[idx-1] if idx else None, r) else None
                 elif r.get("is_rebate"): pkg = r.get("pkg_display", "回饋") if (idx == 0 or not data[idx-1].get("is_rebate") or data[idx-1].get("is_bonus_rebate") != r.get("is_bonus_rebate")) else None
                 elif r.get("is_custom_bonus"): pkg = r.get("pkg_display", "加贈") if (idx == 0 or not data[idx-1].get("is_custom_bonus")) else None
                 c_rate = ws.cell(curr_row, 6); c_rate.value = rate; c_rate.number_format = FMT_MONEY; c_rate.alignment = ALIGN_CENTER
@@ -273,8 +280,8 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             i = 0
             while i < len(data):
                 if data[i].get("is_pkg_member"):
-                    j = i; 
-                    while j < len(data) and data[j].get("is_pkg_member"): j += 1
+                    j = i + 1
+                    while j < len(data) and _same_pkg(data[j-1], data[j]): j += 1
                     if j > i + 1: ws.merge_cells(start_row=start_merge+i, start_column=7, end_row=start_merge+j-1, end_column=7)
                     i = j
                 elif data[i].get("is_rebate"):
@@ -471,7 +478,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 if isinstance(rate_val, (int, float)): total_list_sum += rate_val
                 ws.cell(curr_row, end_c_start+1, rate_val).number_format = FMT_MONEY; ws.cell(curr_row, end_c_start+1).alignment = ALIGN_CENTER 
                 pkg = r['pkg_display']; 
-                if r.get('is_pkg_member'): pkg = r['nat_pkg_display'] if idx == 0 else None
+                if r.get('is_pkg_member'): pkg = r['nat_pkg_display'] if not _same_pkg(data[idx-1] if idx else None, r) else None
                 elif r.get('is_rebate'): pkg = r.get('pkg_display', '回饋') if (idx == 0 or not data[idx-1].get('is_rebate') or data[idx-1].get('is_bonus_rebate') != r.get('is_bonus_rebate')) else None
                 elif r.get('is_custom_bonus'): pkg = r.get('pkg_display', '加贈') if (idx == 0 or not data[idx-1].get('is_custom_bonus')) else None
                 if pkg is not None: ws.cell(curr_row, end_c_start+2, pkg).alignment = ALIGN_CENTER; ws.cell(curr_row, end_c_start+2).number_format = FMT_MONEY if isinstance(pkg, (int, float)) else '@'
@@ -483,8 +490,8 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             i = 0
             while i < len(data):
                 if data[i].get('is_pkg_member'):
-                    j = i
-                    while j < len(data) and data[j].get('is_pkg_member'): j += 1
+                    j = i + 1
+                    while j < len(data) and _same_pkg(data[j-1], data[j]): j += 1
                     if j > i + 1: ws.merge_cells(start_row=start_merge+i, start_column=end_c_start+2, end_row=start_merge+j-1, end_column=end_c_start+2)
                     i = j
                 elif data[i].get('is_rebate'):
@@ -770,7 +777,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 if isinstance(rate_val, (int, float)): total_list_sum += rate_val
                 ws.cell(curr_row, end_c_start+1, rate_val).number_format = FMT_MONEY; ws.cell(curr_row, end_c_start+1).alignment = ALIGN_CENTER 
                 pkg = r['pkg_display']; 
-                if r.get('is_pkg_member'): pkg = r['nat_pkg_display'] if idx == 0 else None
+                if r.get('is_pkg_member'): pkg = r['nat_pkg_display'] if not _same_pkg(data[idx-1] if idx else None, r) else None
                 elif r.get('is_rebate'): pkg = r.get('pkg_display', '回饋') if (idx == 0 or not data[idx-1].get('is_rebate') or data[idx-1].get('is_bonus_rebate') != r.get('is_bonus_rebate')) else None
                 elif r.get('is_custom_bonus'): pkg = r.get('pkg_display', '加贈') if (idx == 0 or not data[idx-1].get('is_custom_bonus')) else None
                 if pkg is not None: ws.cell(curr_row, end_c_start+2, pkg).alignment = ALIGN_CENTER; ws.cell(curr_row, end_c_start+2).number_format = FMT_MONEY if isinstance(pkg, (int, float)) else '@'
@@ -782,8 +789,8 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             i = 0
             while i < len(data):
                 if data[i].get('is_pkg_member'):
-                    j = i
-                    while j < len(data) and data[j].get('is_pkg_member'): j += 1
+                    j = i + 1
+                    while j < len(data) and _same_pkg(data[j-1], data[j]): j += 1
                     if j > i + 1: ws.merge_cells(start_row=start_merge+i, start_column=end_c_start+2, end_row=start_merge+j-1, end_column=end_c_start+2)
                     i = j
                 elif data[i].get('is_rebate'):
