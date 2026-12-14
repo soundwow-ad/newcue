@@ -23,7 +23,7 @@ DEFAULT_PRICING = {
     25: (656250, 500000, 420000),
     30: (787500, 600000, 472500),
 }
-FORMATS = ["東吳", "聲活", "鉑霖", "2008傳媒"]   # 2008傳媒 版面見 health_2008.py
+FORMATS = ["東吳", "聲活", "鉑霖", "2008傳媒", "凱絡"]   # 2008傳媒／凱絡 版面見 health_2008.py／health_carat.py
 BRANDS = {   # 抬頭與 FROM 公司（版面同參考檔，只換文字；鉑霖另加 Mobi 標誌）
     "東吳": ("東吳廣告-媒體計劃排程表 Media Schedule", "東吳廣告"),
     "聲活": ("聲活數位-媒體計劃排程表 Media Schedule", "聲活數位"),
@@ -301,7 +301,7 @@ def preview_html(d, pricing=None):
 
 
 def render_health_cue(sales_map, pricing=None, formats=None):
-    """formats：可選格式（代理商CUE 只給 ["2008傳媒"]，只有一個時不顯示選項）。"""
+    """formats：可選格式（代理商CUE 只給 2008傳媒／凱絡；只有一個時不顯示選項）。"""
     import streamlit as st
 
     import cue_store as cs
@@ -428,14 +428,21 @@ def render_health_cue(sales_map, pricing=None, formats=None):
                "自行填入：定價 ＝ 該秒數定價未稅 × 曝光次數 ÷ 384,000")
     st.markdown("---")
     st.subheader("📥 檔案下載區")
+    is_carat = fmt == "凱絡"
+    if is_carat:
+        import health_carat as hk
     if is_2008:
         st.components.v1.html(h8.preview_html(d, ac_pct, extra_rem), height=520 + 60 * (len(rows) - 1), scrolling=True)
+    elif is_carat:
+        st.components.v1.html(hk.preview_html(d), height=560 * len(hk.sheets_of(rows)), scrolling=True)
     else:
         st.components.v1.html(preview_html(d, pricing), height=480 + 60 * (len(rows) - 1), scrolling=True)
 
     def files():
         if is_2008:
             xl = h8.build_excel(d, ac_pct, extra_rem)
+        elif is_carat:
+            xl = hk.build_excel(d)
         else:
             xl = build_excel(d, get_cloud_logo_bytes() if fmt == "鉑霖" else None)
         pdf, _, err = xlsx_bytes_to_pdf_bytes(xl)
