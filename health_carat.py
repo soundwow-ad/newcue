@@ -16,6 +16,17 @@ TITLE = "凱絡媒體服務(股)公司媒體排期表"
 HEADS = ["媒體別", "通路", "時段", "素材", "播出家數", "定價\n(Net)", "總曝光次數", "專案價\n(Net)", "執行日期"]
 
 
+def render_agency(sales_map, pricing=None):
+    """代理商CUE →「全民健康視（凱絡）」：健康視畫面、格式固定凱絡（與 2008傳媒 分開兩個入口）。"""
+    import inspect
+
+    import streamlit as st
+    if "formats" not in inspect.signature(h.render_health_cue).parameters:
+        st.warning("程式剛更新，請到 Streamlit 的 Manage app → Reboot app 後再試。")
+        return
+    h.render_health_cue(sales_map, pricing, formats=[FORMAT])
+
+
 def _md(d):
     return f"{d.month}/{d.day}"
 

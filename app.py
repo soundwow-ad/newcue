@@ -1296,12 +1296,15 @@ def main():
             if not _agency_unlock_gate("agency"):
                 return
             # 一鍵CUE：原簡易模式中的 2008／凱絡模板（2026-10-08 由簡易模式移入）；自訂：原代理商CUE
-            ag_mode = st.radio("代理商CUE 方式", ["一鍵CUE（模板）", "自訂代理商CUE", "全民健康視（2008／凱絡）"], key="agency_sub_mode",
-                               horizontal=True, help="一鍵CUE：選 2008／凱絡／佳聖模板＋預算＋開始日即出，用法同簡易模式。自訂：逐項設定平台、秒數、檔次。全民健康視：報價同健康視CUE，2008傳媒／凱絡版面。")
-            if ag_mode == "全民健康視（2008／凱絡）":   # 自帶客戶關卡（同健康視CUE）
+            ag_mode = st.radio("代理商CUE 方式", ["一鍵CUE（模板）", "自訂代理商CUE", "全民健康視（2008傳媒）", "全民健康視（凱絡）"], key="agency_sub_mode",
+                               horizontal=True, help="一鍵CUE：選 2008／凱絡／佳聖模板＋預算＋開始日即出，用法同簡易模式。自訂：逐項設定平台、秒數、檔次。全民健康視：報價同健康視CUE，分 2008傳媒、凱絡 兩種版面。")
+            if ag_mode in ("全民健康視（2008傳媒）", "全民健康視（凱絡）"):   # 自帶客戶關卡（同健康視CUE）
                 from data_loader import load_health_pricing_from_cloud
-                from health_2008 import render_agency as render_health_2008
-                render_health_2008(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL))
+                if ag_mode == "全民健康視（凱絡）":
+                    from health_carat import render_agency as render_health_agency
+                else:
+                    from health_2008 import render_agency as render_health_agency
+                render_health_agency(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL))
                 return
             if not _customer_bar(cue_mode):
                 return

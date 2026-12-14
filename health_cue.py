@@ -301,7 +301,7 @@ def preview_html(d, pricing=None):
 
 
 def render_health_cue(sales_map, pricing=None, formats=None):
-    """formats：可選格式（代理商CUE 只給 2008傳媒／凱絡；只有一個時不顯示選項）。"""
+    """formats：可選格式（代理商CUE 的 2008傳媒、凱絡 各自一個入口、只給一種；只有一個時不顯示選項）。"""
     import streamlit as st
 
     import cue_store as cs

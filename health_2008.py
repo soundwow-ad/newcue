@@ -47,7 +47,7 @@ def remarks(extra=None):
 
 
 def render_agency(sales_map, pricing=None):
-    """代理商CUE →「全民健康視（2008／凱絡）」：健康視畫面、格式只給 2008傳媒／凱絡。
+    """代理商CUE →「全民健康視（2008傳媒）」：健康視畫面、格式固定 2008傳媒（凱絡另一個入口，見 health_carat）。
     新函式放新模組（Cloud 舊模組不會有）；health_cue 若仍是舊版（不收 formats）提示 Reboot。"""
     import inspect
 
@@ -55,7 +55,7 @@ def render_agency(sales_map, pricing=None):
     if "formats" not in inspect.signature(h.render_health_cue).parameters:
         st.warning("程式剛更新，請到 Streamlit 的 Manage app → Reboot app 後再試。")
         return
-    h.render_health_cue(sales_map, pricing, formats=[FORMAT, "凱絡"])
+    h.render_health_cue(sales_map, pricing, formats=[FORMAT])
 
 
 def _md(d):
