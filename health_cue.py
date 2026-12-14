@@ -23,7 +23,7 @@ DEFAULT_PRICING = {
     25: (656250, 500000, 420000),
     30: (787500, 600000, 472500),
 }
-FORMATS = ["東吳", "聲活", "鉑霖"]
+FORMATS = ["東吳", "聲活", "鉑霖", "2008傳媒"]   # 2008傳媒 版面見 health_2008.py
 BRANDS = {   # 抬頭與 FROM 公司（版面同參考檔，只換文字；鉑霖另加 Mobi 標誌）
     "東吳": ("東吳廣告-媒體計劃排程表 Media Schedule", "東吳廣告"),
     "聲活": ("聲活數位-媒體計劃排程表 Media Schedule", "聲活數位"),
@@ -300,7 +300,8 @@ def preview_html(d, pricing=None):
 </table><div><b>Remarks：本排程表經雙方確認後視同合約之延伸，具同等法律約束力與效力</b></div>{rem}</div>"""
 
 
-def render_health_cue(sales_map, pricing=None):
+def render_health_cue(sales_map, pricing=None, formats=None):
+    """formats：可選格式（代理商CUE 只給 ["2008傳媒"]，只有一個時不顯示選項）。"""
     import streamlit as st
 
     import cue_store as cs
@@ -312,7 +313,10 @@ def render_health_cue(sales_map, pricing=None):
     ss = st.session_state
     ss.setdefault("hc_client", ss.get("temp_client_name", ""))
     ss.setdefault("hc_tax", ss.get("temp_tax_id", ""))
-    fmt = st.radio("選擇格式", FORMATS, key="hc_format", horizontal=True)
+    formats = formats or FORMATS
+    if ss.get("hc_format") not in formats:
+        ss["hc_format"] = formats[0]
+    fmt = st.radio("選擇格式", formats, key="hc_format", horizontal=True) if len(formats) > 1 else formats[0]
     if not ragic_ui.customer_gate({"client": "hc_client", "tax": "hc_tax"}, key_prefix="cust"):
         return
 
@@ -391,6 +395,15 @@ def render_health_cue(sales_map, pricing=None):
         sign = r1.date_input("回簽期限", date.today() + timedelta(days=3), key="hc_sign_deadline")
         billing = r2.text_input("請款月份", default_billing(end), key="hc_billing_month")
         pay = r3.date_input("付款兌現日期（預設走期結束下月最後一天）", default_payment(end), key="hc_payment_date")
+        is_2008 = fmt == "2008傳媒"
+        if is_2008:   # 2008 版面：AC%、※補充備註（回簽／請款／付款日仍存 Ragic，不印在 CUE 上）
+            import health_2008 as h8
+            ss.setdefault("hc_2008_extra", h8.EXTRA_REMARK_DEFAULT)
+            ss.setdefault("hc_2008_ac", h8.AC_DEFAULT)
+            a1, a2 = st.columns([1, 3])
+            ac_pct = a1.number_input("AC %", min_value=0.0, max_value=100.0, step=0.5,
+                                     key="hc_2008_ac")
+            extra_rem = a2.text_area("補充備註（藍字，每行一點；不要可清空）", key="hc_2008_extra", height=80)
     for m in msgs:
         if m:
             (st.error if m[0] == "error" else st.info)(m[1])
@@ -407,15 +420,24 @@ def render_health_cue(sales_map, pricing=None):
     m1.metric("曝光次數", f"{r['impressions']:,}")
     m2.metric("定價", f"${r['list']:,}")
     m3.metric("專案價（未稅）", f"${r['net']:,}")
-    m4.metric("專案含稅價", f"${r['gross']:,}")
+    if is_2008:
+        m4.metric("TOTAL（含 AC、稅）", f"${h8.fees(r['net'], ac_pct)['total']:,}")
+    else:
+        m4.metric("專案含稅價", f"${r['gross']:,}")
     st.caption(f"依實收自動算：曝光次數 ＝ 384,000 × 實收 ÷ 該秒數 300面直客報價未稅（{seconds}秒 {pricing[seconds][1]:,.0f}）；"
                "自行填入：定價 ＝ 該秒數定價未稅 × 曝光次數 ÷ 384,000")
     st.markdown("---")
     st.subheader("📥 檔案下載區")
-    st.components.v1.html(preview_html(d, pricing), height=480 + 60 * (len(rows) - 1), scrolling=True)
+    if is_2008:
+        st.components.v1.html(h8.preview_html(d, ac_pct, extra_rem), height=520 + 60 * (len(rows) - 1), scrolling=True)
+    else:
+        st.components.v1.html(preview_html(d, pricing), height=480 + 60 * (len(rows) - 1), scrolling=True)
 
     def files():
-        xl = build_excel(d, get_cloud_logo_bytes() if fmt == "鉑霖" else None)
+        if is_2008:
+            xl = h8.build_excel(d, ac_pct, extra_rem)
+        else:
+            xl = build_excel(d, get_cloud_logo_bytes() if fmt == "鉑霖" else None)
         pdf, _, err = xlsx_bytes_to_pdf_bytes(xl)
         if not pdf:
             st.warning(f"PDF 生成失敗: {err}")
@@ -432,7 +454,7 @@ def render_health_cue(sales_map, pricing=None):
         [{"label": "", "start": start, "end": end, "rows": snap_rows}],
         restore=ragic_ui.capture(["hc_format", "hc_client", "hc_tax", "hc_advertiser", "hc_ad_name", "hc_sales",
                                   *main_keys.values(), "hc_extra_n", *extra_keys, "hc_sign_deadline",
-                                  "hc_billing_month", "hc_payment_date"]),
+                                  "hc_billing_month", "hc_payment_date", "hc_2008_ac", "hc_2008_extra"]),
         customer=ss.get(ragic_ui.SS_CUSTOMER))
     ragic_ui.render_save_panel(
         snap, files=files, allow_style_excel=False, booking=False,

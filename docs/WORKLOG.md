@@ -103,3 +103,4 @@
 - 2026-12-11 修一般CUE Excel 專案價：全省 15秒＋30秒各自打包，Excel（東吳／聲活／鉑霖）卻把兩組合成一格、只顯示 15 秒金額（回報：64 萬 CUE 專案價只出現 400,340）。改為打包金額相同才合併（`excel_renderer._same_pkg`；固定專案多秒數共用專案價仍合併），HTML 預覽本來就對。新增 `tests/test_pkg_per_seconds.py`；完整 pytest 797 綠。
 - 2026-12-11 底色改明亮活潑：主畫面粉紫→淡天藍漸層、側欄粉紫漸層、主色亮紫 #8B3DFF、輸入框白底紫框（`.streamlit/config.toml`＋app.py CSS）。
 - 2026-12-11 底色再調亮：漸層改近白（#FFFAFE→#FCF9FF→#F5FBFF），側欄 #FFF5FC→#F8F3FF。
+- 2026-12-14 健康視CUE 新增 2008傳媒 格式（`health_2008.py`，spec `docs/specs/健康視CUE_2008格式.md`）：照統一企業 健康3D 樣張，Client 抬頭、AC 3%、※ 備註（第 4 點起可改）；定價合計照樣張先加總再四捨五入。代理商CUE 方式加「全民健康視（2008傳媒）」入口。完整 pytest 803 綠。
