@@ -69,13 +69,37 @@ def test_錯誤輸入():
 def _script():
     from estimate import render_estimate
     db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480, "\u5168\u7701": [400000, 300000]}}
-    render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}})
+    from config import REGIONS_ORDER
+    render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}}, store_counts={r: 100 for r in REGIONS_ORDER})
 
 
 def test_畫面():
     at = AppTest.from_function(_script, default_timeout=60).run()
     assert not at.exception, at.exception
     assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)
+    assert any(m.label == "總曝光次數" and m.value == "96,000" for m in at.metric)   # 600 店 × 160 檔
     at.radio(key="est_mode").set_value("檔次 → 預算").run()
     assert not at.exception, at.exception
     assert any(m.label == "實收預估合計" and m.value == "$62,500" for m in at.metric)
+
+
+STORES = {**{r: 100 + i for i, r in enumerate(REGS)}, **{f"新鮮視_{r}": 50 + i for i, r in enumerate(REGS)},
+          "家樂福_量販": 120, "家樂福_超市": 220}
+
+
+@pytest.mark.parametrize("plat,media,region,sec,budget", [
+    ("全家廣播", "全家廣播", "全省", 20, 640000),
+    ("新鮮視", "新鮮視", "北區", 20, 99999),
+    ("萬家福．樂家康", "家樂福", "全省", 30, 300000),
+])
+def test_人流同一般CUE(plat, media, region, sec, budget):
+    from estimate import add_reach
+    from simple_reach import compute_reach_from_rows
+    r = estimate_line(plat, region, sec, budget, MODE_BUDGET, _db(), FACTORS)
+    add_reach(r, STORES, 30)
+    nat = region == "全省"
+    cfg = {media: {"share": 100, "sec_shares": {sec: 100}, "is_national": nat, "regions": ["全省"] if nat else [region]}}
+    rows, _, _ = calculate_plan_data(cfg, budget, 30, _db(), FACTORS, STORES, REGS)
+    t = compute_reach_from_rows(rows, 30)["total"]
+    assert r["曝光"] == int(t["impressions"]) and r["人流"] == int(t["traffic"] + 0.5)
+    assert r["人流"] > 0

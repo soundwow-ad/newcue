@@ -1285,8 +1285,13 @@ def main():
             cue_admin.render_stats()
             return
         if cue_mode == "預估核算":   # 不需客戶關卡、不存檔（新模組，避免 Cloud 舊模組問題）
+            import inspect
             from estimate import render_estimate
-            render_estimate(PRICING_DB, SEC_FACTORS)
+            if "store_counts" in inspect.signature(render_estimate).parameters:
+                render_estimate(PRICING_DB, SEC_FACTORS, store_counts=STORE_COUNTS_NUM)
+            else:   # Cloud 仍是舊模組：先照舊顯示，提醒 Reboot
+                st.info("人流核算需重啟 app 才會出現（Manage app → ⋮ → Reboot app）。")
+                render_estimate(PRICING_DB, SEC_FACTORS)
             return
         if cue_mode in ("簡易模式", "年約季約細CUE") and not _customer_bar(cue_mode):
             return
