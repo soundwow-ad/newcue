@@ -354,7 +354,7 @@ def test_customer_gate_and_new_cue():
     at.session_state["_test_gate"] = True
     assert "ragic_customer" not in at.session_state and at.session_state["ragic_user"] == USER   # 清空但仍登入
     assert at.session_state["cue_mode"] == "一般CUE" and at.radio(key="cust_gate").value is None
-    at.radio(key="cust_gate").set_value("先估價，暫不指定").run()
+    at.radio(key="cust_gate").set_value("先做 CUE，客戶之後再帶入").run()
     at.run()
     _ok(at)
     assert any(x.label == "客戶名稱" for x in at.text_input)
@@ -604,7 +604,7 @@ def test_新鮮視前半月_萬家福後半月():
     at = AppTest.from_file(HARNESS, default_timeout=600)
     at.session_state["ragic_user"] = {"email": "a@x.com", "name": "王小明", "groups": []}
     at.session_state["cue_mode"] = "一般CUE"
-    at.session_state["一般CUE_gate"] = "先估價，暫不指定"
+    at.session_state["一般CUE_gate"] = "先做 CUE，客戶之後再帶入"
     at.session_state["temp_budget"] = 250000
     at.session_state["temp_start_date"] = date(2026, 12, 1)
     at.session_state["temp_end_date"] = date(2026, 12, 28)
@@ -638,7 +638,7 @@ def test_業務加贈申請_主管核准():
     at = AppTest.from_file(HARNESS, default_timeout=600)
     at.session_state["ragic_user"] = {"email": "a@x.com", "name": "王小明", "groups": []}
     at.session_state["cue_mode"] = "一般CUE"
-    at.session_state["一般CUE_gate"] = "先估價，暫不指定"
+    at.session_state["一般CUE_gate"] = "先做 CUE，客戶之後再帶入"
     at.run()
     if any("設定檔載入失敗" in e.value for e in at.error):
         pytest.skip("讀不到 Google 試算表設定檔")

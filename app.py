@@ -585,7 +585,7 @@ _CUSTOMER_TARGETS = {
 
 
 def _customer_bar(cue_mode):
-    """① 這次的客戶：先選既有／新客戶／先估價才顯示表單（宜歆 #7-1）；回傳 True＝可顯示表單。"""
+    """① 這次的客戶：先選既有／新客戶／先做 CUE（客戶之後再帶入）才顯示表單（宜歆 #7-1）；回傳 True＝可顯示表單。"""
     targets = dict(_CUSTOMER_TARGETS.get(cue_mode, {}))
     if cue_mode == "代理商CUE" and str(st.session_state.get("agency_sub_mode", "一鍵")).startswith("一鍵"):
         targets = dict(_CUSTOMER_TARGETS["簡易模式"])

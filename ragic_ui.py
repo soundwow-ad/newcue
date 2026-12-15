@@ -996,9 +996,9 @@ def _ragic_preview(orders, signback, materials, link=None):
 # =============================================================================
 # ① 這次的客戶（關卡）＋ 🆕 開新的 CUE（宜歆 10/29 #7；spec docs/specs/客戶先確認與開新CUE.md）
 # =============================================================================
-SS_CUST_OK = "_cust_ok"            # 本張 CUE 已過客戶關卡（選了先估價／先手填，或載入舊排程）
+SS_CUST_OK = "_cust_ok"            # 本張 CUE 已過客戶關卡（選了先做 CUE／先手填，或載入舊排程）
 SS_NEW_CUE = "_new_cue_pending"    # 下次執行一開頭清空表單
-CUST_CHOICES = ["Ragic 既有客戶", "新客戶", "先估價，暫不指定"]
+CUST_CHOICES = ["Ragic 既有客戶", "新客戶", "先做 CUE，客戶之後再帶入"]
 # 開新的 CUE 時保留：登入身分、主管模式與其設定、代理商解鎖、目前製作模式與格式
 NEW_CUE_KEEP = {SS_USER, SS_PENDING, "is_supervisor", "agency_unlocked", "allow_sales_excel_download",
                 "allow_sales_pdf_download", "allow_sales_excel_download_ui", "allow_sales_pdf_download_ui",
