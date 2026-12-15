@@ -425,6 +425,22 @@ st.markdown(
         box-shadow: 0 4px 12px rgba(139, 61, 255, 0.35);
     }
     .st-key-nav_group label[data-baseweb="radio"]:has(input:checked) p { color: #FFFFFF !important; }
+    /* CUE 類型（nav_make）：中型標籤，比三大類小、比一般選項大；選中淡紫底紫字 */
+    .st-key-nav_make [role="radiogroup"] { gap: 10px; flex-wrap: wrap; }
+    .st-key-nav_make label[data-baseweb="radio"] {
+        padding: 6px 18px; margin: 0;
+        border: 1.5px solid #DCC8FF; border-radius: 10px; background: #FFFFFF;
+        cursor: pointer; transition: all .15s ease;
+    }
+    .st-key-nav_make label[data-baseweb="radio"] > div:first-child { display: none; }
+    .st-key-nav_make label[data-baseweb="radio"] p {
+        font-size: 1.05rem !important; font-weight: 600; color: #5B3A99 !important; margin: 0;
+    }
+    .st-key-nav_make label[data-baseweb="radio"]:hover { border-color: #8B3DFF; }
+    .st-key-nav_make label[data-baseweb="radio"]:has(input:checked) {
+        background: #EFE4FF; border-color: #8B3DFF;
+    }
+    .st-key-nav_make label[data-baseweb="radio"]:has(input:checked) p { color: #4B1FA8 !important; font-weight: 700; }
     </style>
     """,
     unsafe_allow_html=True,
