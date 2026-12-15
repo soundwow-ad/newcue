@@ -116,24 +116,35 @@ def test_健康視同健康視CUE():
 
 
 def _script_health():
-    import pandas as pd
-    import streamlit as st
-    from estimate import render_estimate
-    rows = pd.DataFrame([
-        {"\u5e73\u53f0": "\u5168\u6c11\u5065\u5eb7\u8996", "\u5340\u57df": "\u5168\u7701", "\u79d2\u6578": 15,
-         "\u9810\u7b97\uff08\u5143\uff09": 250000},
-        {"\u5e73\u53f0": "\u5168\u5bb6\u5ee3\u64ad", "\u5340\u57df": "\u5168\u7701", "\u79d2\u6578": 20,
-         "\u9810\u7b97\uff08\u5143\uff09": 100000}])
-    st.data_editor = lambda *a, **k: rows   # stand in for the user's edited table
     from config import REGIONS_ORDER
+    from estimate import render_estimate
     db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480,
                                      "\u5168\u7701": [400000, 300000]}}
     render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}}, store_counts={r: 100 for r in REGIONS_ORDER})
 
 
 def test_畫面_健康視():
-    at = AppTest.from_function(_script_health, default_timeout=60).run()
+    at = AppTest.from_function(_script_health, default_timeout=60)
+    at.session_state["est_ids"] = [0, 5]
+    at.session_state["est_p_5"] = "全民健康視"
+    at.session_state["est_s_5"] = 15
+    at.session_state["est_v_b_5"] = 250000
+    at.run()
     assert not at.exception, at.exception
     assert not at.warning, [w.value for w in at.warning]
     assert any(m.label == "實收預估合計" and m.value == "$350,000" for m in at.metric)
     assert any(m.label == "總曝光次數" and m.value == "416,000" for m in at.metric)   # 96,000 + 健康視 320,000
+
+
+def test_畫面_下拉新增刪除():
+    at = AppTest.from_function(_script, default_timeout=60).run()
+    assert [sb.label for sb in at.selectbox][:3] == ["平台", "區域", "秒數"]   # 看得到的下拉選單
+    at.button(key="est_add").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["est_ids"] == [0, 1]
+    assert any(m.label == "實收預估合計" and m.value == "$200,000" for m in at.metric)
+    at.selectbox(key="est_p_1").set_value("萬家福．樂家康").run()
+    assert at.selectbox(key="est_r_1").disabled                              # 只有全省
+    at.button(key="est_del_1").click().run()
+    assert at.session_state["est_ids"] == [0]
+    assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)

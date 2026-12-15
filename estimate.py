@@ -129,31 +129,50 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
     c1, c2 = st.columns([2, 1])
     mode = c1.radio("核算方向", [MODE_BUDGET, MODE_SPOTS], key="est_mode", horizontal=True)
     days = c2.number_input("走期天數（算每日檔次）", 1, 366, 30, key="est_days")
-    val_col = "預算（元）" if mode == MODE_BUDGET else "檔次（健康視填曝光次數）"
-    regions = [NATIONAL] + list(REGIONS_ORDER)
-    default = pd.DataFrame([{"平台": "全家廣播", "區域": NATIONAL, "秒數": 20, val_col: 100000 if mode == MODE_BUDGET else 100}])
-    st.caption("每列一項；多區請多加幾列（表格下方「＋」）。萬家福．樂家康、全民健康視只有全省。")
-    df = st.data_editor(
-        default, key=f"est_rows_{'b' if mode == MODE_BUDGET else 's'}", num_rows="dynamic", use_container_width=True,
-        column_config={
-            "平台": st.column_config.SelectboxColumn("平台", options=list(PLATFORMS), required=True),
-            "區域": st.column_config.SelectboxColumn("區域", options=regions, required=True),
-            "秒數": st.column_config.SelectboxColumn("秒數", options=DURATIONS, required=True),
-            val_col: st.column_config.NumberColumn(val_col, min_value=0, step=1000 if mode == MODE_BUDGET else 2, format="%d"),
-        })
+    is_budget = mode == MODE_BUDGET
+    tag = "b" if is_budget else "s"
+    val_label = "預算（元）" if is_budget else "檔次"
+    st.caption("每列一項：直接點下拉選平台、區域、秒數，再填數字。多區請按「＋ 新增一列」。"
+               "萬家福．樂家康、全民健康視只有全省；健康視在「檔次 → 預算」時填曝光次數。")
 
+    ss = st.session_state
+    ids = ss.setdefault("est_ids", [0])
     results, errors, all_rows = [], [], []
-    for i, row in df.iterrows():
-        if not row.get("平台") or pd.isna(row.get(val_col)):
-            continue
-        r = estimate_line(row["平台"], row.get("區域") or NATIONAL, int(row.get("秒數") or 20), row[val_col],
-                          mode, pricing_db, sec_factors, days, health_pricing)
+    for n, rid in enumerate(list(ids)):
+        cols = st.columns([2.2, 1.8, 1.2, 2, 0.6], vertical_alignment="bottom")
+        show = n == 0   # 只有第一列顯示欄位標題，下面幾列對齊
+        vis = "visible" if show else "collapsed"
+        plat = cols[0].selectbox("平台", list(PLATFORMS), key=f"est_p_{rid}", label_visibility=vis)
+        only_nat = plat in ("萬家福．樂家康", HEALTH)
+        if only_nat:
+            ss[f"est_r_{rid}"] = NATIONAL
+        region = cols[1].selectbox("區域", [NATIONAL] + list(REGIONS_ORDER), key=f"est_r_{rid}",
+                                   format_func=region_display, disabled=only_nat, label_visibility=vis)
+        secs = sorted((health_pricing or __import__("health_cue").DEFAULT_PRICING)) if plat == HEALTH else DURATIONS
+        if ss.get(f"est_s_{rid}") not in secs:
+            ss[f"est_s_{rid}"] = 20 if 20 in secs else secs[0]
+        sec = cols[2].selectbox("秒數", secs, key=f"est_s_{rid}", format_func=lambda x: f"{x} 秒",
+                                label_visibility=vis)
+        lab = val_label if plat != HEALTH or is_budget else "曝光次數"
+        vkey = f"est_v_{tag}_{rid}"
+        ss.setdefault(vkey, 100000 if is_budget else 100)
+        value = cols[3].number_input(lab if show else f"{lab}（第 {n + 1} 列）", min_value=0,
+                                     step=10000 if is_budget else 2, key=vkey,
+                                     label_visibility="visible" if show or lab != val_label else "collapsed")
+        if len(ids) > 1 and cols[4].button("🗑", key=f"est_del_{rid}", help="刪除這一列"):
+            ids.remove(rid)
+            st.rerun()
+        r = estimate_line(plat, region, int(sec), value, mode, pricing_db, sec_factors, days, health_pricing)
         if "error" in r:
-            errors.append(f"第 {i + 1} 列：{r['error']}")
+            errors.append(f"第 {n + 1} 列：{r['error']}")
         else:
             if store_counts and not r.get("health"):
                 all_rows += add_reach(r, store_counts, days)
             results.append(r)
+    if st.button("＋ 新增一列", key="est_add"):
+        ids.append(max(ids) + 1)
+        st.rerun()
+
     for e in errors:
         st.warning(e)
     if not results:
