@@ -1194,6 +1194,35 @@ def _on_nav_make():
     st.session_state["cue_mode"] = MAKE_MODES.get(st.session_state.get("nav_make"), "簡易模式")
 
 
+def _fv_secs_input(key, label="秒數"):
+    """新鮮視秒數：可從下拉選，也可直接打字新增（如 83 秒）；計價以 5 秒進位（utils.get_sec_factor）。
+    回傳排序後的整數秒數清單；畫在 app.py（不依賴其他模組新函式，避免 Cloud 舊模組問題）。"""
+    ss = st.session_state
+
+    def _norm(vals):
+        out = set()
+        for x in vals or []:
+            try:
+                v = int(float(str(x).replace("秒", "").strip()))
+            except ValueError:
+                continue
+            if 0 < v <= 600:
+                out.add(v)
+        return sorted(out)
+
+    if key in ss:
+        ss[key] = _norm(ss[key])
+    opts = sorted(set(DURATIONS) | set(ss.get(key) or []))
+    st.multiselect(label, opts, key=key, accept_new_options=True,
+                   on_change=lambda: ss.__setitem__(key, _norm(ss.get(key))),
+                   help="新鮮視可直接打字填秒數（如 83），按 Enter 加入；CUE 顯示原秒數，計價以 5 秒進位（83→85、86→90）。")
+    secs = _norm(ss.get(key))
+    odd = [f"{x}秒 → 以 {-(-x // 5) * 5} 秒計價" for x in secs if x % 5]
+    if odd:
+        st.caption("⏱ " + "；".join(odd))
+    return secs
+
+
 def _render_mode_nav():
     """兩排選單；回傳目前模式。radio 的值每次由 cue_mode 推回去，所以存檔開啟／側欄切換都會同步。"""
     ss = st.session_state
@@ -1849,7 +1878,7 @@ def main():
                     st.info("✅ 已選滿6區，自動轉為全省聯播")
                 
                 # 修改：移除預設值參數
-                secs = st.multiselect("秒數", DURATIONS, key="fv_sec")
+                secs = _fv_secs_input("fv_sec")   # 12-15：新鮮視可自填秒數（如 83 秒）
                 st.number_input("預算 %", 0, 100, step=1, key="fv_share", on_change=on_slider_change, args=("fv_share",))
                 
                 sorted_secs = sorted(secs)
@@ -2130,7 +2159,7 @@ def main():
                             if not is_b_nat_fv and len(b_regs_fv) == 6:
                                 b_regs_fv = ["全省"]
                                 st.info("✅ 已選滿6區，視為全省")
-                            b_secs_fv = st.multiselect("秒數", DURATIONS, key="bonus_fv_sec")
+                            b_secs_fv = _fv_secs_input("bonus_fv_sec")
                             st.number_input("預算 %", 0, 100, step=1, key="bonus_fv_share", on_change=bonus_on_slider_change, args=("bonus_fv_share",))
                             sorted_b_secs_fv = sorted(b_secs_fv)
                             if sorted_b_secs_fv:

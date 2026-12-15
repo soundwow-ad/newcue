@@ -37,11 +37,21 @@ def region_display(region):
     return REGION_DISPLAY_MAP.get(region, region)
 
 
+def billing_seconds(media_type, seconds):
+    """計價秒數：新鮮視秒數可由業務自填（如 83 秒），計價以 5 秒為單位無條件進位（83→85、86→90）。
+    CUE 上仍顯示原秒數；其他平台原樣回傳。"""
+    if media_type in ("新鮮視", "全家新鮮視"):
+        s = int(seconds)
+        return -(-s // 5) * 5
+    return seconds
+
+
 def get_sec_factor(media_type, seconds, sec_factors):
     """
     取得秒數加成係數 (Factor)。
     若查無特定秒數，嘗試以 10, 20, 15, 30 為基準進行比例換算。
     """
+    seconds = billing_seconds(media_type, seconds)   # 新鮮視自填秒數依 5 秒進位計價（12-15）
     factors = sec_factors.get(media_type)
     if not factors:
         if media_type == "新鮮視":

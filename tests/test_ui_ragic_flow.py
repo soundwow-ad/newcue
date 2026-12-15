@@ -676,3 +676,26 @@ def test_mode_nav_two_tiers_and_sidebar():
     at.radio(key="nav_group").set_value("🤝 代理商CUE").run()
     _ok(at)
     assert at.session_state["cue_mode"] == "代理商CUE"
+
+
+def test_新鮮視自填83秒():
+    """12-15：新鮮視秒數可自填（83 秒），CUE 存 83 秒、畫面提示以 85 秒計價。"""
+    at = AppTest.from_file(HARNESS, default_timeout=600)
+    at.session_state["ragic_user"] = {"email": "a@x.com", "name": "王小明", "groups": []}
+    at.session_state["cue_mode"] = "一般CUE"
+    at.session_state["一般CUE_gate"] = "先做 CUE，客戶之後再帶入"
+    at.session_state["temp_budget"] = 250000
+    at.run()
+    if any("設定檔載入失敗" in e.value for e in at.error):
+        pytest.skip("讀不到 Google 試算表設定檔")
+    next(c for c in at.checkbox if c.label == "全家廣播").uncheck(); at.run()
+    next(c for c in at.checkbox if c.label == "新鮮視").check(); at.run()
+    at.multiselect(key="fv_sec").set_value(["83"]).run()      # 打字新增的值是字串
+    _ok(at)
+    assert at.session_state["fv_sec"] == [83]
+    assert any("83秒 → 以 85 秒計價" in c.value for c in at.caption)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    rows = at.session_state["cue_record"]["snap"]["waves"][0]["rows"]
+    secs = {r.get("seconds") for r in rows if r.get("seconds")}
+    assert secs == {83}, rows[:1]
