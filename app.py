@@ -1216,6 +1216,17 @@ def _fv_secs_input(key, label="秒數"):
     st.multiselect(label, opts, key=key, accept_new_options=True,
                    on_change=lambda: ss.__setitem__(key, _norm(ss.get(key))),
                    help="新鮮視可直接打字填秒數（如 83），按 Enter 加入；CUE 顯示原秒數，計價以 5 秒進位（83→85、86→90）。")
+    ck = f"{key}_custom"   # 12-15 Jonathan：明顯的「自訂秒數」框，業務直接填（不用在下拉裡打字）
+    ss.setdefault(ck, 0)
+
+    def _add_custom():
+        v = int(ss.get(ck) or 0)
+        if v > 0:
+            ss[key] = _norm(list(ss.get(key) or []) + [v])
+        ss[ck] = 0
+
+    st.number_input("✏️ 自訂秒數（填好按 Enter）", min_value=0, max_value=600, step=1, key=ck,
+                    on_change=_add_custom, help="新鮮視秒數可自己填；CUE 顯示原秒數，計價以 5 秒進位（83→85、86→90）。")
     secs = _norm(ss.get(key))
     odd = [f"{x}秒 → 以 {-(-x // 5) * 5} 秒計價" for x in secs if x % 5]
     if odd:

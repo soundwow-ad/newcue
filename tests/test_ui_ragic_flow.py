@@ -690,7 +690,10 @@ def test_新鮮視自填83秒():
         pytest.skip("讀不到 Google 試算表設定檔")
     next(c for c in at.checkbox if c.label == "全家廣播").uncheck(); at.run()
     next(c for c in at.checkbox if c.label == "新鮮視").check(); at.run()
-    at.multiselect(key="fv_sec").set_value(["83"]).run()      # 打字新增的值是字串
+    at.number_input(key="fv_sec_custom").set_value(83).run()   # 自訂秒數框：填 83 按 Enter
+    _ok(at)
+    assert 83 in at.session_state["fv_sec"] and at.session_state["fv_sec_custom"] == 0
+    at.multiselect(key="fv_sec").set_value(["83"]).run()        # 下拉打字新增的值是字串，也要能用
     _ok(at)
     assert at.session_state["fv_sec"] == [83]
     assert any("83秒 → 以 85 秒計價" in c.value for c in at.caption)

@@ -150,3 +150,19 @@ def test_畫面_下拉新增刪除():
     at.button(key="est_del_1").click().run()
     assert at.session_state["est_ids"] == [0]
     assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)
+
+
+def _script_fv():
+    from estimate import render_estimate
+    db = {"\u65b0\u9bae\u8996": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 504}, "Std_Spots": 504,
+                               "\u5168\u7701": [500000, 360000]}}
+    render_estimate(db, {"\u65b0\u9bae\u8996": {5: 0.5, 10: 1.0, 20: 2.0, 30: 3.0}})
+
+
+def test_畫面_新鮮視自填秒數():
+    at = AppTest.from_function(_script_fv, default_timeout=60)
+    at.session_state["est_p_0"] = "新鮮視"
+    at.run()
+    at.number_input(key="est_sn_0").set_value(83).run()
+    assert not at.exception, at.exception
+    assert any(m.label == "總檔次" and m.value == "18" for m in at.metric)   # 100,000 ÷ (360000/504×8.5) → 17 → 補偶數 18

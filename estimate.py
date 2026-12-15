@@ -147,7 +147,7 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
     is_budget = mode == MODE_BUDGET
     tag = "b" if is_budget else "s"
     val_label = "預算（元）" if is_budget else "檔次"
-    st.caption("每列一項：直接點下拉選平台、區域、秒數，再填數字。多區請按「＋ 新增一列」。"
+    st.caption("每列一項：直接點下拉選平台、區域、秒數，再填數字（新鮮視秒數自己填，如 83）。多區請按「＋ 新增一列」。"
                "萬家福．樂家康、全民健康視只算全省；健康視在「檔次 → 預算」時填曝光次數。")
 
     ss = st.session_state
@@ -169,20 +169,18 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
             region = cols[1].selectbox("區域", [NATIONAL] + list(REGIONS_ORDER), key=f"est_r_{rid}",
                                        format_func=region_display, label_visibility=vis)
         skey = f"est_s_{rid}"
-        if plat == HEALTH:
-            secs = sorted(health_pricing or __import__("health_cue").DEFAULT_PRICING)
+        if plat == "新鮮視":   # 12-15 Jonathan：新鮮視秒數讓業務自己填（如 83），計價 5 秒進位
+            nkey = f"est_sn_{rid}"
+            ss.setdefault(nkey, _int_sec(ss.get(skey)) or 20)
+            sec = cols[2].number_input("✏️ 秒數", min_value=1, max_value=600, step=1,
+                                       key=nkey, label_visibility=vis,
+                                       help="新鮮視秒數自己填（如 83）；計價以 5 秒無條件進位（83→85、86→90），結果表備註會寫計價秒數。")
         else:
-            secs = list(DURATIONS)
-            if plat == "新鮮視":   # 新鮮視可自填秒數（如 83），計價 5 秒進位
-                cur = _int_sec(ss.get(skey))
-                if cur:
-                    ss[skey] = cur
-                    secs = sorted(set(secs) | {cur})
-        if ss.get(skey) not in secs:
-            ss[skey] = 20 if 20 in secs else secs[0]
-        sec = cols[2].selectbox("秒數", secs, key=skey, format_func=lambda x: f"{x} 秒", label_visibility=vis,
-                                accept_new_options=plat == "新鮮視",
-                                help="新鮮視可直接打字填秒數（如 83），計價以 5 秒進位。" if plat == "新鮮視" else None)
+            secs = sorted(health_pricing or __import__("health_cue").DEFAULT_PRICING) if plat == HEALTH \
+                else list(DURATIONS)
+            if ss.get(skey) not in secs:
+                ss[skey] = 20 if 20 in secs else secs[0]
+            sec = cols[2].selectbox("秒數", secs, key=skey, format_func=lambda x: f"{x} 秒", label_visibility=vis)
         sec = _int_sec(sec) or 20
         lab = val_label if plat != HEALTH or is_budget else "曝光次數"
         vkey = f"est_v_{tag}_{rid}"
