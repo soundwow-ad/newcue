@@ -4,6 +4,7 @@ HTML 預覽生成模組 (HTML Preview Generator)
 """
 
 from itertools import groupby
+import health_mix as hm
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from net_terms import net_after_terms, net_terms_label
@@ -87,6 +88,9 @@ def _render_one_month_table(rows, days_in_month, month_start, month_end, full_to
                 tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}秒</td><td>{rate}</td>{pkg_val_str}"
             else:
                 tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
+            if hm.is_health(r):   # 健康視：每日格子合併寫執行日、檔次欄寫曝光次數
+                tbody += hm.html_cells(r, days_in_month)
+                continue
             row_spots_sum = 0
             for d_idx, d in enumerate(r['schedule'][:days_in_month]):
                 cell_val = "" if (d == 0 or d is None) else d
@@ -152,6 +156,7 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
                     r2["pkg_display"] = int(round(r["pkg_display"] * ratio))
                 if isinstance(r.get("nat_pkg_display"), (int, float)):
                     r2["nat_pkg_display"] = int(round(r["nat_pkg_display"] * ratio))
+                hm.scale(r2, ratio)
                 rows_month.append(r2)
             total_list_month = int(round(total_list * ratio))
             budget_month = int(round(budget * ratio))
@@ -239,6 +244,9 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
                 tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
 
             # 填入每日檔次（未執行日為 0 時顯示空白）
+            if hm.is_health(r):   # 健康視：每日格子合併寫執行日、檔次欄寫曝光次數
+                tbody += hm.html_cells(r, eff_days)
+                continue
             row_spots_sum = 0
             for d_idx, d in enumerate(r['schedule'][:eff_days]):
                 cell_val = "" if (d == 0 or d is None) else d

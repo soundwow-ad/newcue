@@ -702,3 +702,25 @@ def test_新鮮視自填83秒():
     rows = at.session_state["cue_record"]["snap"]["waves"][0]["rows"]
     secs = {r.get("seconds") for r in rows if r.get("seconds")}
     assert secs == {83}, rows[:1]
+
+
+def test_一般CUE加健康視同一張():
+    """12-15：全家廣播＋全民健康視同一張 CUE；健康視列存檔 spots 0、實收＝預算×%；重開可還原。"""
+    at = _app("一般CUE")
+    at.checkbox(key="cb_hv").check().run()
+    _ok(at)
+    assert at.number_input(key="rad_share").value + at.number_input(key="hv_share").value == 100
+    assert any("曝光" in c.value and "次" in c.value for c in at.caption)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    snap = _rec(at)["snap"]
+    rows = snap["waves"][0]["rows"]
+    hv = [r for r in rows if r["platform"] == "全民健康視"]
+    assert len(hv) == 1 and hv[0]["spots"] == 0 and hv[0]["net"] > 0
+    assert sum(r["net"] for r in rows) == int(snap["header"]["final"])
+    assert snap["restore"]["cb_hv"] is True
+    at.session_state["cb_hv"] = False
+    at.run()
+    at.button(key="mycue_open").click().run()
+    _ok(at)
+    assert at.session_state["cb_hv"] is True

@@ -46,6 +46,8 @@ def _slice_rows_to_segment(rows, start_date, seg_start, seg_end):
         if "schedule" in nr and isinstance(nr["schedule"], list):
             full = nr["schedule"]
             nr["schedule"] = full[seg_d0 : seg_d1 + 1] if seg_d0 >= 0 and seg_d1 < len(full) else [0] * seg_days
+            if nr.get("is_health") and full:   # 全民健康視：曝光依波段天數比例
+                nr["impressions"] = int(round((nr.get("impressions") or 0) * seg_days / len(full)))
         out.append(nr)
     return out
 
@@ -489,6 +491,10 @@ DEFAULT_STATES = {
     "cb_rad": True,              # 啟用廣播
     "cb_fv": False,              # 啟用新鮮視
     "cb_cf": False,              # 啟用家樂福
+    "cb_hv": False,              # 啟用全民健康視（12-15，同一張 CUE；health_mix.py）
+    "hv_share": 0,               # 健康視預算佔比
+    "hv_sec": 15,
+    "hv_days": "週一至週五",
     "ragic_url": DEFAULT_RAGIC_URL,
     "ragic_key": DEFAULT_RAGIC_KEY,
     "ragic_confirm_state": False, # 上傳確認視窗狀態
@@ -512,7 +518,7 @@ DEFAULT_STATES = {
 # 一般CUE「3. 媒體投放設定」中預設值來自 DEFAULT_STATES 的元件 key（見畫元件前的同步）
 _GENERAL_MEDIA_WIDGET_KEYS = ("cb_rad", "cb_fv", "cb_cf", "rad_nat", "rad_reg", "rad_sec", "rad_share",
                               "fv_nat", "fv_reg", "fv_sec", "fv_share", "cf_sec", "cf_share",
-                              "rad_use_region_share", "fv_use_region_share")
+                              "rad_use_region_share", "fv_use_region_share", "cb_hv", "hv_sec", "hv_share", "hv_days")
 
 
 def _init_session_state():
@@ -1701,7 +1707,7 @@ def main():
         for _k in _GENERAL_MEDIA_WIDGET_KEYS:
             if _k in st.session_state:
                 st.session_state[_k] = st.session_state[_k]
-        col_cb1, col_cb2, col_cb3 = st.columns(3)
+        col_cb1, col_cb2, col_cb3, col_cb4 = st.columns(4)
         
         # Slider 連動邏輯
         def on_media_change():
@@ -1710,6 +1716,7 @@ def main():
             if st.session_state.get("cb_rad"): active.append("rad_share")
             if st.session_state.get("cb_fv"): active.append("fv_share")
             if st.session_state.get("cb_cf"): active.append("cf_share")
+            if st.session_state.get("cb_hv"): active.append("hv_share")
             if not active: return
             share = 100 // len(active)
             for key in active: st.session_state[key] = share
@@ -1717,7 +1724,7 @@ def main():
             st.session_state[active[0]] += rem
 
         def _active_share_keys():
-            return [k for cb, k in (("cb_rad", "rad_share"), ("cb_fv", "fv_share"), ("cb_cf", "cf_share"))
+            return [k for cb, k in (("cb_rad", "rad_share"), ("cb_fv", "fv_share"), ("cb_cf", "cf_share"), ("cb_hv", "hv_share"))
                     if st.session_state.get(cb)]
 
         def on_slider_change(changed_key):
@@ -1793,6 +1800,8 @@ def main():
         is_rad = col_cb1.checkbox("全家廣播", key="cb_rad", on_change=on_media_change)
         is_fv = col_cb2.checkbox("新鮮視", key="cb_fv", on_change=on_media_change)
         is_cf = col_cb3.checkbox("萬家福．樂家康", key="cb_cf", on_change=on_media_change)
+        is_hv = col_cb4.checkbox("全民健康視", key="cb_hv", on_change=on_media_change,
+                                 help="診所螢幕，以曝光次數計；和其他平台排在同一張 CUE。")
 
         _warn_share_total(_active_share_keys())
         m1, m2, m3 = st.columns(3)
@@ -1984,6 +1993,33 @@ def main():
                     _warn_share_total([f"cs_{x}" for x in sorted_secs], "秒數")
                 
                     config["家樂福"] = {"regions": ["全省"], "sec_shares": sec_shares, "share": st.session_state.cf_share}
+
+        # 全民健康視（12-15）：不進 config（回饋／加贈／各平台走期都不含），算好後另加一列
+        hv_cfg = None
+        if is_hv:
+            import health_cue as _hc
+            import health_mix as _hm
+            from data_loader import load_health_pricing_from_cloud
+            _hv_pricing = load_health_pricing_from_cloud(GSHEET_SHARE_URL) or _hc.DEFAULT_PRICING
+            _hv_secs = sorted(_hv_pricing)
+            if st.session_state.get("hv_sec") not in _hv_secs:
+                st.session_state["hv_sec"] = 15 if 15 in _hv_secs else _hv_secs[0]
+            st.markdown("#### 🏥 全民健康視")
+            h1, h2, h3 = st.columns(3)
+            h1.selectbox("秒數", _hv_secs, key="hv_sec", format_func=lambda x: f"{x}秒")
+            h2.number_input("預算 %", 0, 100, step=1, key="hv_share", on_change=on_slider_change, args=("hv_share",))
+            h3.radio("執行日", _hm.DAYS_OPTIONS, key="hv_days", horizontal=True)
+            _hv_net = total_budget_input * st.session_state.hv_share / 100.0
+            if _hv_net > 0:
+                _c = _hc.calc(st.session_state.hv_sec, _hv_net, _hv_pricing)
+                st.caption(f"實收 ${_c['net']:,} → 曝光 **{_c['impressions']:,}** 次、定價 ${_c['list']:,}"
+                           "（CUE 上檔次欄寫曝光次數，每日格子寫執行日）")
+                hv_cfg = {"seconds": st.session_state.hv_sec, "net": _hv_net, "days": st.session_state.hv_days,
+                          "pricing": _hv_pricing}
+            else:
+                st.caption("預算 % 填大於 0 才會排進 CUE。")
+            if not config:
+                st.info("一般CUE 需要至少一個門市平台（全家廣播／新鮮視／萬家福．樂家康）。只排健康視請用「健康視CUE」。")
 
         # --- 運算與輸出邏輯 ---
         if config:
@@ -2234,6 +2270,11 @@ def main():
             _merge_platform_periods(region_periods, _plat_periods, rows)
             if region_periods:
                 apply_region_periods(rows, region_periods, start_date, end_date)
+            rows_core = rows   # 不含健康視：效益說明、加贈群組用
+            if hv_cfg:
+                _hv_row = _hm.make_row(hv_cfg["seconds"], hv_cfg["net"], total_days, hv_cfg["days"], hv_cfg["pricing"])
+                rows = rows + [_hv_row]
+                total_list_accum += _hv_row["rate_display"]
             prod_cost = prod_cost_input 
             vat = _round_half_up((final_budget_val + (prod_cost or 0)) * 0.05)   # 製作費也課稅（同簡易模式、鉑霖樣張）
             grand_total = final_budget_val + (prod_cost or 0) + vat
@@ -2256,6 +2297,8 @@ def main():
                     rem = get_remarks_text(_sig, _bill, _pay)
             if net_terms:
                 rem = apply_cash_discount(rem, net_terms[1])
+            if hv_cfg:
+                rem = _hm.add_remarks(rem, rows)
             _gift = _current_gift(bonus_pct_val)   # 第二階段 2-5：加贈申請狀態
             _gift_rem = pending_remark(_gift)
             if _gift_rem:
@@ -2267,7 +2310,7 @@ def main():
 
             # 顯示運算邏輯（含回饋檔次計算、主管額外回饋計算）
             render_logic_panel(logs, use_list_price_for_spots=is_barter_contract, rebate_logs=rebate_logs if not is_barter_contract else [], bonus_rebate_logs=bonus_rebate_logs)
-            _render_benefit_panel(rows, active_days, final_budget_val, start_date, end_date, grand_total, client_name, product_name)
+            _render_benefit_panel(rows_core, active_days, final_budget_val, start_date, end_date, grand_total, client_name, product_name)
 
             st.markdown("---")
             st.subheader("📥 檔案下載區")
@@ -2287,6 +2330,8 @@ def main():
                     seg_rem = _get_cue_segment_rem(i, seg_end, _cue_def_s)
                     if net_terms:
                         seg_rem = apply_cash_discount(seg_rem, net_terms[1])
+                    if hv_cfg:
+                        seg_rem = _hm.add_remarks(seg_rem, rows)
                     if _gift_rem:
                         seg_rem = list(seg_rem) + [_gift_rem]
                     segment_rows = _slice_rows_to_segment(rows, start_date, seg_start, seg_end)
@@ -2308,6 +2353,8 @@ def main():
                 _seg0_rem = _get_cue_segment_rem(0, seg0_end, _cue_def_s)
                 if net_terms:
                     _seg0_rem = apply_cash_discount(_seg0_rem, net_terms[1])
+                if hv_cfg:
+                    _seg0_rem = _hm.add_remarks(_seg0_rem, rows)
                 if _gift_rem:
                     _seg0_rem = list(_seg0_rem) + [_gift_rem]
                 _seg0_rows = _slice_rows_to_segment(rows, start_date, seg0_start, seg0_end)
@@ -2331,7 +2378,7 @@ def main():
 
             # Ragic 存檔（第 2 期：取代原「上傳至 Ragic」；同一份再存＝更新同一筆、版本 +1）
             import cue_store as _cst
-            row_groups_upload = get_row_groups(rows, REGIONS_ORDER)
+            row_groups_upload = get_row_groups(rows_core, REGIONS_ORDER)
             _norm = _cst.scale_net(_cst.norm_general_rows(rows), int(final_budget_val))
             _waves = (_cst.split_waves(_norm, start_date, segments) if use_date_segments and segments and len(segments) > 1
                       else [{"label": "", "start": start_date, "end": end_date, "rows": _norm}])
@@ -2346,7 +2393,8 @@ def main():
                 {"client": client_name, "tax_id": client_tax_id, "product": product_name, "format": format_type,
                  "sales": SALES_MAP.get(sales_person, sales_person), "start": start_date, "end": end_date,
                  "budget": total_budget_input, "final": final_budget_val, "prod_cost": prod_cost_input},
-                _waves, customer=st.session_state.get(ragic_ui.SS_CUSTOMER))
+                _waves, customer=st.session_state.get(ragic_ui.SS_CUSTOMER),
+                restore={k: st.session_state.get(k) for k in ("cb_hv", "hv_share", "hv_sec", "hv_days")})
             if _gift:
                 _snap["gift"] = _gift
             # 一般CUE 讀回沿用原本 [EXT] 還原，欄位與舊上傳一致
@@ -2360,6 +2408,8 @@ def main():
                 RAGIC_MAP['total_spots']: int(sum((d if isinstance(d, (int, float)) else 0)
                                                   for r in rows for d in (r.get("schedule") or []))),
             }
+            if hv_cfg:
+                st.info("🏥 含全民健康視：送出訂檔時只送其他平台，健康視請在 Ragic 另外建立訂檔。")
             ragic_ui.render_save_panel(
                 _snap,
                 files={"xlsx": (_cue_fn(rows, "xlsx"), _xlsx_ragic),

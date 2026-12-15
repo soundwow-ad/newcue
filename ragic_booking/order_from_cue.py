@@ -15,6 +15,7 @@ from ragic_booking import fields as rf
 
 PLATFORM_LABEL = {"全家廣播": "全家企頻", "新鮮視": "新鮮視", "家樂福": "家樂福企頻"}
 PROD_LABEL = "製作收入"
+SKIP_PLATFORMS = ("全民健康視",)   # 不送訂檔的平台列
 # 收入子表成本欄：新建列送 0（訂檔表紅星、實際資料 0 居多），更新原訂檔時不送（營運可能已填）
 COST_ZERO = {"製作成本": "0", "配音員費用": "0", "其他成本": "0"}
 INCOME_CATEGORIES = ["商品", "公家", "交換", "統一"]
@@ -186,7 +187,9 @@ def build_orders(snap, *, applicant="", company="", category="商品", 收款日
     cert_default = default_cert_name(snap)
     out = []
     for i, w in enumerate(snap.get("waves", [])):
-        rows = w.get("rows", [])
+        # 一般CUE 混排的全民健康視列不送訂檔（Ragic 訂檔尚無健康視；Jonathan 12-15）
+        rows = [r for r in w.get("rows", []) if r.get("platform") not in SKIP_PLATFORMS]
+        w = dict(w, rows=rows)
         d = rf.OrderDraft()
         d.客戶編號 = cust.get("編號", "")
         d.客戶類別 = 客戶類別 or cust.get("類別", "")

@@ -545,3 +545,13 @@ def test_summarize_national_spots_counted_once():
     regs = ["北區", "桃竹苗", "中區", "雲嘉南", "高屏", "東區"]
     wave = {"rows": [cs._row("全家廣播", r, 10, 200, [100, 100]) for r in regs]}
     assert cs.summarize({"waves": [wave, wave]})["total_spots"] == 400
+
+
+def test_全民健康視列不送訂檔():
+    """12-15：一般CUE 混排的健康視列，訂檔平台／收入子表都不含（Ragic 訂檔尚無健康視）。"""
+    snap = _snap()
+    snap["waves"][1]["rows"].append(cs._row("全民健康視", "全台", 15, 0, [0] * 31, net=60000, lst=75000))
+    o = oc.build_orders(snap, applicant="王小明")[1]
+    assert "全民健康視" not in o.平台 and o.平台 == ["新鮮視"]
+    assert all(r["平台細項"] != "全民健康視" for r in o.收入明細)
+    assert sum(int(r["實收金額未稅"]) for r in o.收入明細 if r["平台細項"] != "製作收入") == 30000

@@ -8,6 +8,7 @@ import io
 from datetime import timedelta
 import math
 import unicodedata
+import health_mix as hm
 from decimal import Decimal, ROUND_HALF_UP
 import openpyxl
 from openpyxl.utils import get_column_letter, column_index_from_string
@@ -184,7 +185,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             ws.merge_cells(f"A{R(1)}:{get_column_letter(total_cols)}{R(1)}"); c = ws.cell(R(1), 1); c.value = "Media Schedule"; c.font = FONT_TITLE; c.alignment = ALIGN_CENTER
         unique_secs = sorted(list(set([r['seconds'] for r in rows])))
         p_str = f"{'、'.join([f'{s}秒' for s in unique_secs])} {product_name}"
-        unique_media = sorted(list(set([r['media'] for r in rows])))
+        unique_media = sorted(set(r["media"] for r in rows), key=lambda m: (m == hm.HEALTH, m))
         medium_str = medium_label or "/".join(("萬家福．樂家康" if m == "家樂福" else m) for m in unique_media)
         
         infos = [("A3", "客戶名稱：", client_name), ("A4", "Product：", p_str), ("A5", "Period :", f"{start_dt.strftime('%Y. %m. %d')} - {end_dt.strftime('%Y. %m. %d')}"), ("A6", "Medium :", medium_str)]
@@ -241,7 +242,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
         set_border(ws.cell(R(7), 1), right=BS_MEDIUM); set_border(ws.cell(R(8), 1), right=BS_MEDIUM)
 
         # 資料填充迴圈
-        curr_row = R(9); grouped_data = {"全家廣播": sorted([r for r in rows if r["media"] == "全家廣播"], key=lambda x: x["seconds"]), "新鮮視": sorted([r for r in rows if r["media"] == "新鮮視"], key=lambda x: x["seconds"]), "家樂福": sorted([r for r in rows if r["media"] == "家樂福"], key=lambda x: x["seconds"])}
+        curr_row = R(9); grouped_data = {"全家廣播": sorted([r for r in rows if r["media"] == "全家廣播"], key=lambda x: x["seconds"]), "新鮮視": sorted([r for r in rows if r["media"] == "新鮮視"], key=lambda x: x["seconds"]), "家樂福": sorted([r for r in rows if r["media"] == "家樂福"], key=lambda x: x["seconds"]), hm.HEALTH: [r for r in rows if r["media"] == hm.HEALTH]}
         total_rate_sum = 0 
 
         for m_key, data in grouped_data.items():
@@ -273,6 +274,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 for c_idx in range(1, total_cols + 1):
                     cell = ws.cell(curr_row, c_idx); cell.border = BORDER_ALL_THIN
                     if c_idx <= 7 or c_idx == spots_col_idx: cell.font = FONT_16
+                if hm.is_health(r): hm.patch_excel_row(ws, curr_row, 8, eff_days, spots_col_idx, r, FONT_DAILY)
                 curr_row += 1
 
             # 合併相同媒體名稱的欄位；Column 7 依 runs (全省塊、回饋塊) 分別合併
@@ -455,7 +457,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             if c_idx == total_cols: set_border(c8, right=BS_MEDIUM)
         ws.cell(header_start_row + 1, end_c_start - 1).border = Border(top=SIDE_THIN, bottom=SIDE_THIN, left=SIDE_THIN, right=SIDE_THIN)  # 最後一天與「檔次」間為細線（與資料列一致）
 
-        curr_row = header_start_row + 2; grouped_data = {"全家廣播": sorted([r for r in rows if r["media"]=="全家廣播"], key=lambda x:x['seconds']), "新鮮視": sorted([r for r in rows if r["media"]=="新鮮視"], key=lambda x:x['seconds']), "家樂福": sorted([r for r in rows if r["media"]=="家樂福"], key=lambda x:x['seconds'])}
+        curr_row = header_start_row + 2; grouped_data = {"全家廣播": sorted([r for r in rows if r["media"]=="全家廣播"], key=lambda x:x['seconds']), "新鮮視": sorted([r for r in rows if r["media"]=="新鮮視"], key=lambda x:x['seconds']), "家樂福": sorted([r for r in rows if r["media"]=="家樂福"], key=lambda x:x['seconds']), hm.HEALTH: [r for r in rows if r["media"]==hm.HEALTH]}
         total_store_count = 0; total_list_sum = 0
 
         for m_key, data in grouped_data.items():
@@ -469,7 +471,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 else: p_txt = str(p_raw)
                 ws.cell(curr_row, 3, p_txt).alignment = ALIGN_CENTER
                 ws.cell(curr_row, 4, r['daypart']).alignment = ALIGN_CENTER
-                sec = r['seconds']; sec_txt = f"{sec}秒\n影片/影像 1920x1080 (mp4)" if m_key == "新鮮視" else f"{sec}秒廣告"; c_spec = ws.cell(curr_row, 5, sec_txt); c_spec.alignment = ALIGN_CENTER; c_spec.font = Font(name=FONT_MAIN, size=10)
+                sec = r['seconds']; sec_txt = f"{sec}秒\n影片/影像 1920x1080 (mp4)" if m_key in ("新鮮視", hm.HEALTH) else f"{sec}秒廣告"; c_spec = ws.cell(curr_row, 5, sec_txt); c_spec.alignment = ALIGN_CENTER; c_spec.font = Font(name=FONT_MAIN, size=10)
                 row_sum = 0
                 for d_idx in range(eff_days):
                     if d_idx < len(r['schedule']): val = r['schedule'][d_idx]; v = val if isinstance(val, (int, float)) else 0; row_sum += v; c = ws.cell(curr_row, 6+d_idx); c.value = "" if (val == 0 or val is None) else val; c.alignment = ALIGN_CENTER; c.font = FONT_WEEKEND if (start_dt + timedelta(days=d_idx)).weekday() >= 5 else FONT_DAILY; c.border = BORDER_ALL_THIN
@@ -485,6 +487,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 for c_idx in range(1, total_cols + 1):
                     c = ws.cell(curr_row, c_idx); c.border = BORDER_ALL_THIN
                     if c_idx < 6 or c_idx >= end_c_start: c.font = FONT_16
+                if hm.is_health(r): hm.patch_excel_row(ws, curr_row, 6, eff_days, end_c_start, r, FONT_DAILY)
                 set_border(ws.cell(curr_row, 5), right=BS_MEDIUM); curr_row += 1
             if m_key != "家樂福": ws.merge_cells(start_row=start_merge, start_column=1, end_row=curr_row-1, end_column=1)
             i = 0
@@ -755,7 +758,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
         ws.cell(header_start_row + 1, end_c_start - 1).border = Border(top=SIDE_THIN, bottom=SIDE_THIN, left=SIDE_THIN, right=SIDE_THIN)  # 最後一天與「檔次」間為細線（與資料列一致）
 
         # 內容資料 (共用邏輯)
-        curr_row = header_start_row + 2; grouped_data = {"全家廣播": sorted([r for r in rows if r["media"]=="全家廣播"], key=lambda x:x['seconds']), "新鮮視": sorted([r for r in rows if r["media"]=="新鮮視"], key=lambda x:x['seconds']), "家樂福": sorted([r for r in rows if r["media"]=="家樂福"], key=lambda x:x['seconds'])}
+        curr_row = header_start_row + 2; grouped_data = {"全家廣播": sorted([r for r in rows if r["media"]=="全家廣播"], key=lambda x:x['seconds']), "新鮮視": sorted([r for r in rows if r["media"]=="新鮮視"], key=lambda x:x['seconds']), "家樂福": sorted([r for r in rows if r["media"]=="家樂福"], key=lambda x:x['seconds']), hm.HEALTH: [r for r in rows if r["media"]==hm.HEALTH]}
         total_store_count = 0; total_list_sum = 0
         for m_key, data in grouped_data.items():
             if not data: continue
@@ -768,7 +771,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 else: p_txt = str(p_raw)
                 ws.cell(curr_row, 3, p_txt).alignment = ALIGN_CENTER
                 ws.cell(curr_row, 4, r['daypart']).alignment = ALIGN_CENTER
-                sec = r['seconds']; sec_txt = f"{sec}秒\n影片/影像 1920x1080 (mp4)" if m_key == "新鮮視" else f"{sec}秒廣告"; c_spec = ws.cell(curr_row, 5, sec_txt); c_spec.alignment = ALIGN_CENTER; c_spec.font = Font(name=FONT_MAIN, size=10)
+                sec = r['seconds']; sec_txt = f"{sec}秒\n影片/影像 1920x1080 (mp4)" if m_key in ("新鮮視", hm.HEALTH) else f"{sec}秒廣告"; c_spec = ws.cell(curr_row, 5, sec_txt); c_spec.alignment = ALIGN_CENTER; c_spec.font = Font(name=FONT_MAIN, size=10)
                 row_sum = 0
                 for d_idx in range(eff_days):
                     if d_idx < len(r['schedule']): val = r['schedule'][d_idx]; v = val if isinstance(val, (int, float)) else 0; row_sum += v; c = ws.cell(curr_row, 6+d_idx); c.value = "" if (val == 0 or val is None) else val; c.alignment = ALIGN_CENTER; c.font = FONT_WEEKEND if (start_dt + timedelta(days=d_idx)).weekday() >= 5 else FONT_DAILY; c.border = BORDER_ALL_THIN
@@ -784,6 +787,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                 for c_idx in range(1, total_cols + 1):
                     c = ws.cell(curr_row, c_idx); c.border = BORDER_ALL_THIN
                     if c_idx < 6 or c_idx >= end_c_start: c.font = FONT_16
+                if hm.is_health(r): hm.patch_excel_row(ws, curr_row, 6, eff_days, end_c_start, r, FONT_DAILY)
                 set_border(ws.cell(curr_row, 5), right=BS_MEDIUM); curr_row += 1
             if m_key != "家樂福": ws.merge_cells(start_row=start_merge, start_column=1, end_row=curr_row-1, end_column=1)
             i = 0
@@ -1007,6 +1011,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
                     r2["pkg_display"] = int(round(r["pkg_display"] * ratio))
                 if isinstance(r.get("nat_pkg_display"), (int, float)):
                     r2["nat_pkg_display"] = int(round(r["nat_pkg_display"] * ratio))
+                hm.scale(r2, ratio)
                 rows_month.append(r2)
             budget_month = int(round(final_budget_val * ratio))
             prod_month = int(round(prod_cost * ratio))
