@@ -242,7 +242,7 @@ def customer_picker(targets, key_prefix, expanded=False):
         if sel:
             st.caption(f"客戶編號 {sel['編號']}｜{sel['類別'] or '—'}｜統編 {sel['統編'] or '—'}｜"
                        f"現折 {sel['現折'] or '—'}％｜退佣 {sel['退佣'] or '—'}％｜付款 {sel['付款條件'] or '—'}")
-            st.caption("要改 CUE 上顯示的客戶名稱，直接改下方客戶名稱欄（簡易模式在「客戶名稱／業務…」展開區）；"
+            st.caption("要改 CUE 上顯示的客戶名稱，直接改下方客戶名稱欄（組合快排在「客戶名稱／業務…」展開區）；"
                        "改名不影響訂檔，送 Ragic 仍以這個客戶編號為準。")
             if st.button("取消帶入", key=f"{key_prefix}_cust_clear"):
                 st.session_state.pop(SS_CUSTOMER, None)

@@ -1161,7 +1161,8 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
 # ---- 製作模式選單（12-15 版面調整，spec docs/specs/製作模式版面.md）----
 NAV_ESTIMATE, NAV_MAKE, NAV_AGENCY = "🧮 預估核算", "📝 做 CUE", "🤝 代理商CUE"
 MAKE_MODES = {   # 第二排顯示名 → 內部模式值
-    "簡易模式": "簡易模式", "一般CUE": "一般CUE", "年約季約": "年約季約細CUE",
+    # 12-15「簡易模式」改名「組合快排」（內部模式值不變）
+    "組合快排": "簡易模式", "一般CUE": "一般CUE", "年約季約": "年約季約細CUE",
     "專案CUE": "專案CUE", "健康視單排": "健康視CUE",   # 12-15 改名：與一般CUE 勾健康視區分
 }
 MODE_DESC = {

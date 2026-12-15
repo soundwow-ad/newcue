@@ -661,7 +661,7 @@ def test_mode_nav_two_tiers_and_sidebar():
     """12-15 版面：三大類＋做 CUE 第二排；CUE 管理／統計在側欄。"""
     at = _app("簡易模式")
     _ok(at)
-    assert at.radio(key="nav_group").value == "📝 做 CUE" and at.radio(key="nav_make").value == "簡易模式"
+    assert at.radio(key="nav_group").value == "📝 做 CUE" and at.radio(key="nav_make").value == "組合快排"
     at.radio(key="nav_make").set_value("年約季約").run()
     _ok(at)
     assert at.session_state["cue_mode"] == "年約季約細CUE"

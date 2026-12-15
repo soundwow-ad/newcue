@@ -284,7 +284,7 @@ def render_simple_cue(store_counts_num=None, pricing_db=None, sec_factors=None,
     sign = start - timedelta(days=7)
     st.caption(f"　共 {ndays} 天，回簽 {sign:%m/%d}、素材 {sign:%m/%d} 前")
     if ndays > sc.MAX_DAYS:
-        st.error(f"簡易模式單張最多 {sc.MAX_WEEKS} 週（{sc.MAX_DAYS} 天）；"
+        st.error(f"組合快排單張最多 {sc.MAX_WEEKS} 週（{sc.MAX_DAYS} 天）；"
                  "更長走期請用一般 CUE 分月製作。")
         return
     if start < date.today() + timedelta(days=7):

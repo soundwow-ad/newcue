@@ -51,6 +51,10 @@ def _date(v):
     return v.strftime("%Y/%m/%d") if isinstance(v, date) else ""
 
 
+# 畫面顯示名（12-15 改名；快照裡的模式值不變）
+MODE_LABEL = {"簡易模式": "組合快排", "健康視CUE": "健康視單排"}
+
+
 def _row(rec, snap):
     h = snap.get("header", {})
     last = (snap.get("history") or [{}])[-1]
@@ -58,7 +62,7 @@ def _row(rec, snap):
         "編號": reg.display_no(snap) or f"#{rec['_ragicId']}",
         "客戶": h.get("client") or "",
         "產品": h.get("product") or "",
-        "模式": snap.get("mode") or "",
+        "模式": MODE_LABEL.get(snap.get("mode"), snap.get("mode") or ""),
         "走期": f"{_date(h.get('start'))}～{_date(h.get('end'))}",
         "實收": reg.net_total(snap),
         "狀態": cs.status_of(snap),
