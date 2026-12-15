@@ -38,7 +38,7 @@ def _cue_spots(media, region, sec, budget):
     ("全家廣播", "全家廣播", "全省", 20, 640000),
     ("全家廣播", "全家廣播", "中區", 30, 123456),
     ("新鮮視", "新鮮視", "全省", 10, 250000),
-    ("新鮮視", "新鮮視", "全省", 20, 99999),
+    ("新鮮視", "新鮮視", "北區", 20, 99999),
     ("萬家福．樂家康", "家樂福", "全省", 30, 300000),
 ])
 def test_預算算檔次同一般CUE(plat, media, region, sec, budget):
@@ -62,7 +62,6 @@ def test_檔次算預算反推回同檔次():
 
 def test_錯誤輸入():
     assert "error" in estimate_line("萬家福．樂家康", "北區", 20, 1000, MODE_BUDGET, _db(), FACTORS)
-    assert "error" in estimate_line("新鮮視", "北區", 20, 1000, MODE_BUDGET, _db(), FACTORS)
     assert "error" in estimate_line("全家廣播", "全省", 20, 0, MODE_BUDGET, _db(), FACTORS)
     assert "error" in estimate_line("全家廣播", "全省", 20, 1000, MODE_BUDGET, {}, FACTORS)
 
@@ -90,7 +89,7 @@ STORES = {**{r: 100 + i for i, r in enumerate(REGS)}, **{f"新鮮視_{r}": 50 + 
 
 @pytest.mark.parametrize("plat,media,region,sec,budget", [
     ("全家廣播", "全家廣播", "全省", 20, 640000),
-    ("新鮮視", "新鮮視", "全省", 20, 99999),
+    ("新鮮視", "新鮮視", "北區", 20, 99999),
     ("萬家福．樂家康", "家樂福", "全省", 30, 300000),
 ])
 def test_人流同一般CUE(plat, media, region, sec, budget):
@@ -147,7 +146,7 @@ def test_畫面_下拉新增刪除():
     at.selectbox(key="est_p_1").set_value("萬家福．樂家康").run()
     assert not [sb for sb in at.selectbox if sb.key == "est_r_1"]           # 只有全省、不顯示區域選單
     at.selectbox(key="est_p_1").set_value("新鮮視").run()
-    assert not [sb for sb in at.selectbox if sb.key == "est_r_1"]
+    assert [sb for sb in at.selectbox if sb.key == "est_r_1"]                # 新鮮視可選區域
     at.button(key="est_del_1").click().run()
     assert at.session_state["est_ids"] == [0]
     assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)

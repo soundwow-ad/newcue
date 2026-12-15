@@ -13,7 +13,7 @@ from simple_reach import compute_reach_from_rows
 PLATFORMS = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "萬家福．樂家康": "家樂福",
              "全民健康視": "全民健康視"}   # 顯示名 → pricing key（健康視價格另讀 HealthPricing）
 HEALTH = "全民健康視"
-NATIONAL_ONLY = ("新鮮視", "萬家福．樂家康", HEALTH)   # 預估核算只算全省、不顯示區域（12-15：新鮮視不讓業務以為可分區買）
+NATIONAL_ONLY = ("萬家福．樂家康", HEALTH)   # 只算全省、不顯示區域（12-15 Jonathan：新鮮視、全家企頻仍可選區）
 NATIONAL = "全省"
 MODE_BUDGET = "預算 → 檔次"
 MODE_SPOTS = "檔次 → 預算"
@@ -148,7 +148,7 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
     tag = "b" if is_budget else "s"
     val_label = "預算（元）" if is_budget else "檔次"
     st.caption("每列一項：直接點下拉選平台、區域、秒數，再填數字。多區請按「＋ 新增一列」。"
-               "新鮮視、萬家福．樂家康、全民健康視只算全省；健康視在「檔次 → 預算」時填曝光次數。")
+               "萬家福．樂家康、全民健康視只算全省；健康視在「檔次 → 預算」時填曝光次數。")
 
     ss = st.session_state
     ids = ss.setdefault("est_ids", [0])
