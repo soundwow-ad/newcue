@@ -10,7 +10,9 @@ from config import DURATIONS, REGIONS_ORDER
 from utils import get_sec_factor, region_display
 from simple_reach import compute_reach_from_rows
 
-PLATFORMS = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "萬家福．樂家康": "家樂福"}   # 顯示名 → pricing key
+PLATFORMS = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "萬家福．樂家康": "家樂福",
+             "全民健康視": "全民健康視"}   # 顯示名 → pricing key（健康視價格另讀 HealthPricing）
+HEALTH = "全民健康視"
 NATIONAL = "全省"
 MODE_BUDGET = "預算 → 檔次"
 MODE_SPOTS = "檔次 → 預算"
@@ -67,8 +69,32 @@ def add_reach(res, store_counts, days=30):
     return rows
 
 
-def estimate_line(platform, region, sec, value, mode, pricing_db, sec_factors, days=30):
+def health_line(sec, value, mode, health_pricing=None):
+    """全民健康視：沒有檔次，依實收算曝光（同健康視CUE）；檔次→預算方向時 value 視為曝光次數反推實收。"""
+    import health_cue as hc
+    pricing = health_pricing or hc.DEFAULT_PRICING
+    out = {"平台": HEALTH, "區域": NATIONAL, "秒數": sec}
+    if int(sec) not in pricing:
+        return {**out, "error": f"全民健康視只有 {'/'.join(str(k) for k in sorted(pricing))} 秒"}
+    value = float(value or 0)
+    if value <= 0:
+        return {**out, "error": "請填大於 0 的數字"}
+    if mode == MODE_BUDGET:
+        c = hc.calc(sec, value, pricing)
+        imp, net, lst = c["impressions"], c["net"], c["list"]
+    else:
+        direct = pricing[int(sec)][1]
+        imp = int(value)
+        net = hc._rnd(direct * imp / hc.BASE_IMPRESSIONS)
+        lst = hc.calc_row({"seconds": sec, "net": net, "impressions": imp}, pricing)["list"]
+    return {**out, "health": True, "檔次": 0, "實收": net, "定價": lst, "曝光": imp,
+            "note": "健康視無檔次，依實收算曝光" if mode == MODE_BUDGET else "健康視：輸入值當曝光次數"}
+
+
+def estimate_line(platform, region, sec, value, mode, pricing_db, sec_factors, days=30, health_pricing=None):
     """單列核算；value 為預算（MODE_BUDGET）或檔次（MODE_SPOTS）。回傳 dict，含 error 表示無法計算。"""
+    if platform == HEALTH:
+        return health_line(sec, value, mode, health_pricing)
     out = {"平台": platform, "區域": region, "秒數": sec}
     if platform == "萬家福．樂家康" and region != NATIONAL:
         return {**out, "error": "萬家福．樂家康只有全省（量販＋超市）"}
@@ -94,19 +120,19 @@ def estimate_line(platform, region, sec, value, mode, pricing_db, sec_factors, d
     return res
 
 
-def render_estimate(pricing_db, sec_factors, store_counts=None):
+def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=None):
     import pandas as pd
     import streamlit as st
 
     st.markdown("### 🧮 預估核算")
-    st.caption("不用登客戶、不存檔：先算預算與檔次。公式同一般CUE（每檔實作價 = 實作價 ÷ 標準檔次 × 秒數係數）；不含回饋／加贈。")
+    st.caption("不用登客戶、不存檔：先算預算與檔次。公式同一般CUE（每檔實作價 = 實作價 ÷ 標準檔次 × 秒數係數）；不含回饋／加贈。全民健康視沒有檔次，依實收算曝光（同健康視CUE）。")
     c1, c2 = st.columns([2, 1])
     mode = c1.radio("核算方向", [MODE_BUDGET, MODE_SPOTS], key="est_mode", horizontal=True)
     days = c2.number_input("走期天數（算每日檔次）", 1, 366, 30, key="est_days")
-    val_col = "預算（元）" if mode == MODE_BUDGET else "檔次"
+    val_col = "預算（元）" if mode == MODE_BUDGET else "檔次（健康視填曝光次數）"
     regions = [NATIONAL] + list(REGIONS_ORDER)
     default = pd.DataFrame([{"平台": "全家廣播", "區域": NATIONAL, "秒數": 20, val_col: 100000 if mode == MODE_BUDGET else 100}])
-    st.caption("每列一項；多區請多加幾列（表格下方「＋」）。萬家福．樂家康只有全省。")
+    st.caption("每列一項；多區請多加幾列（表格下方「＋」）。萬家福．樂家康、全民健康視只有全省。")
     df = st.data_editor(
         default, key=f"est_rows_{'b' if mode == MODE_BUDGET else 's'}", num_rows="dynamic", use_container_width=True,
         column_config={
@@ -121,11 +147,11 @@ def render_estimate(pricing_db, sec_factors, store_counts=None):
         if not row.get("平台") or pd.isna(row.get(val_col)):
             continue
         r = estimate_line(row["平台"], row.get("區域") or NATIONAL, int(row.get("秒數") or 20), row[val_col],
-                          mode, pricing_db, sec_factors, days)
+                          mode, pricing_db, sec_factors, days, health_pricing)
         if "error" in r:
             errors.append(f"第 {i + 1} 列：{r['error']}")
         else:
-            if store_counts:
+            if store_counts and not r.get("health"):
                 all_rows += add_reach(r, store_counts, days)
             results.append(r)
     for e in errors:
@@ -134,23 +160,33 @@ def render_estimate(pricing_db, sec_factors, store_counts=None):
         return
 
     table = []
+    show_reach = any("曝光" in r for r in results)
     for r in results:
-        spots = f"{r['檔次']:,}" + (f"（超市 {r['超市檔次']:,}）" if "超市檔次" in r else "")
-        table.append({"平台": r["平台"], "區域": region_display(r["區域"]), "秒數": f"{r['秒數']}秒",
-                      "每檔實作價": f"{r['每檔實作價']:,.2f}", "檔次": spots,
-                      "每日約": f"{r['每日約']:.1f}", "實收預估": f"{r['實收']:,}", "定價": f"{r['定價']:,}",
-                      **({"曝光": f"{r['曝光']:,}", "人流": f"{r['人流']:,}"} if "曝光" in r else {}),
-                      "備註": r.get("note", "")})
+        if r.get("health"):
+            row = {"每檔實作價": "—", "檔次": "—", "每日約": "—"}
+        else:
+            row = {"每檔實作價": f"{r['每檔實作價']:,.2f}",
+                   "檔次": f"{r['檔次']:,}" + (f"（超市 {r['超市檔次']:,}）" if "超市檔次" in r else ""),
+                   "每日約": f"{r['每日約']:.1f}"}
+        reach = {}
+        if show_reach:
+            reach = {"曝光": f"{r['曝光']:,}" if "曝光" in r else "—",
+                     "人流": f"{r['人流']:,}" if "人流" in r else "—"}
+        table.append({"平台": r["平台"], "區域": region_display(r["區域"]), "秒數": f"{r['秒數']}秒", **row,
+                      "實收預估": f"{r['實收']:,}", "定價": f"{r['定價']:,}", **reach, "備註": r.get("note", "")})
     st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True)
     tot_net, tot_list = sum(r["實收"] for r in results), sum(r["定價"] for r in results)
     m1, m2, m3 = st.columns(3)
     m1.metric("實收預估合計", f"${tot_net:,}")
     m2.metric("定價合計", f"${tot_list:,}")
     m3.metric("總檔次", f"{sum(r['檔次'] for r in results):,}")
-    if all_rows:
-        reach = compute_reach_from_rows(all_rows, days)   # 同平台同區多列（多秒數）檔次合併算
+    health_imp = sum(r["曝光"] for r in results if r.get("health"))
+    if all_rows or health_imp:
+        reach = compute_reach_from_rows(all_rows, days)["total"] if all_rows else {"impressions": 0, "traffic": 0}
         m4, m5, _ = st.columns(3)
-        m4.metric("總曝光次數", f"{int(reach['total']['impressions']):,}")
-        m5.metric("曝光期間店舖總人流", f"{int(reach['total']['traffic'] + 0.5):,}")
-        st.caption("曝光＝店數×檔次；人流公式同 CUE 上的預估曝光／人流（萬家福．樂家康曝光為固定值，同平台多列只算一次）。")
+        m4.metric("總曝光次數", f"{int(reach['impressions']) + health_imp:,}")
+        if all_rows:
+            m5.metric("曝光期間店舖總人流", f"{int(reach['traffic'] + 0.5):,}")
+        st.caption("曝光＝店數×檔次；人流公式同 CUE 上的預估曝光／人流（萬家福．樂家康曝光為固定值，同平台多列只算一次）。"
+                   + ("全民健康視曝光已含在總曝光，無人流。" if health_imp else ""))
     st.caption("實收未稅、不含製作費。正式出 CUE 請到「簡易模式」或「一般CUE」。")

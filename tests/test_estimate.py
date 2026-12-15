@@ -103,3 +103,37 @@ def test_人流同一般CUE(plat, media, region, sec, budget):
     t = compute_reach_from_rows(rows, 30)["total"]
     assert r["曝光"] == int(t["impressions"]) and r["人流"] == int(t["traffic"] + 0.5)
     assert r["人流"] > 0
+
+
+def test_健康視同健康視CUE():
+    import health_cue as hc
+    r = estimate_line("全民健康視", "全省", 15, 250000, MODE_BUDGET, _db(), FACTORS)
+    c = hc.calc(15, 250000)
+    assert (r["曝光"], r["實收"], r["定價"]) == (c["impressions"], c["net"], c["list"]) == (320000, 250000, 312500)
+    back = estimate_line("全民健康視", "全省", 15, 320000, MODE_SPOTS, _db(), FACTORS)   # 曝光次數 → 實收
+    assert back["實收"] == 250000 and back["曝光"] == 320000
+    assert "error" in estimate_line("全民健康視", "全省", 60, 1000, MODE_BUDGET, _db(), FACTORS)
+
+
+def _script_health():
+    import pandas as pd
+    import streamlit as st
+    from estimate import render_estimate
+    rows = pd.DataFrame([
+        {"\u5e73\u53f0": "\u5168\u6c11\u5065\u5eb7\u8996", "\u5340\u57df": "\u5168\u7701", "\u79d2\u6578": 15,
+         "\u9810\u7b97\uff08\u5143\uff09": 250000},
+        {"\u5e73\u53f0": "\u5168\u5bb6\u5ee3\u64ad", "\u5340\u57df": "\u5168\u7701", "\u79d2\u6578": 20,
+         "\u9810\u7b97\uff08\u5143\uff09": 100000}])
+    st.data_editor = lambda *a, **k: rows   # stand in for the user's edited table
+    from config import REGIONS_ORDER
+    db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480,
+                                     "\u5168\u7701": [400000, 300000]}}
+    render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}}, store_counts={r: 100 for r in REGIONS_ORDER})
+
+
+def test_畫面_健康視():
+    at = AppTest.from_function(_script_health, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert not at.warning, [w.value for w in at.warning]
+    assert any(m.label == "實收預估合計" and m.value == "$350,000" for m in at.metric)
+    assert any(m.label == "總曝光次數" and m.value == "416,000" for m in at.metric)   # 96,000 + 健康視 320,000
