@@ -407,6 +407,24 @@ st.markdown(
     }
     /* 按鈕字維持原本顏色（主要按鈕是藍底白字） */
     button [data-testid="stMarkdownContainer"] p { color: inherit; }
+    /* 製作模式三大類（nav_group）：放大成膠囊按鈕，選中者紫底白字（12-15 Jonathan：要顯眼） */
+    .st-key-nav_group [role="radiogroup"] { gap: 14px; flex-wrap: wrap; }
+    .st-key-nav_group label[data-baseweb="radio"] {
+        padding: 12px 28px; margin: 0;
+        border: 2px solid #C9A8FF; border-radius: 999px;
+        background: #FFFFFF; box-shadow: 0 2px 6px rgba(139, 61, 255, 0.12);
+        cursor: pointer; transition: all .15s ease;
+    }
+    .st-key-nav_group label[data-baseweb="radio"] > div:first-child { display: none; }
+    .st-key-nav_group label[data-baseweb="radio"] p {
+        font-size: 1.3rem !important; font-weight: 700; color: #4B1FA8 !important; margin: 0;
+    }
+    .st-key-nav_group label[data-baseweb="radio"]:hover { border-color: #8B3DFF; transform: translateY(-1px); }
+    .st-key-nav_group label[data-baseweb="radio"]:has(input:checked) {
+        background: linear-gradient(135deg, #8B3DFF 0%, #B26BFF 100%); border-color: #8B3DFF;
+        box-shadow: 0 4px 12px rgba(139, 61, 255, 0.35);
+    }
+    .st-key-nav_group label[data-baseweb="radio"]:has(input:checked) p { color: #FFFFFF !important; }
     </style>
     """,
     unsafe_allow_html=True,

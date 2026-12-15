@@ -109,3 +109,4 @@
 - 2026-12-15 主選單新增「預估核算」（`estimate.py`，spec `docs/specs/預估核算.md`）：不登客戶、不存檔，預算→檔次／檔次→預算，可多列合計；公式同一般CUE，測試比對 calculate_plan_data 結果一致。
 - 2026-12-15 預估核算加曝光／人流：每列與合計都顯示，公式同 CUE（compute_reach_from_rows），測試比對一般CUE 一致；app.py 以 inspect 相容 Cloud 舊模組。
 - 2026-12-15 製作模式版面調整（spec `docs/specs/製作模式版面.md`）：第一排 預估核算／做 CUE／代理商CUE，做 CUE 再選第二排；CUE 管理、統計移側欄。cue_mode 內部值不變；畫面測試 47 綠。
+- 2026-12-15 製作模式三大類放大成膠囊按鈕（選中紫底白字），純 CSS（.st-key-nav_group），本機截圖確認。
