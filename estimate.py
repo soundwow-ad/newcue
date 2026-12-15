@@ -13,6 +13,7 @@ from simple_reach import compute_reach_from_rows
 PLATFORMS = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "萬家福．樂家康": "家樂福",
              "全民健康視": "全民健康視"}   # 顯示名 → pricing key（健康視價格另讀 HealthPricing）
 HEALTH = "全民健康視"
+NATIONAL_ONLY = ("新鮮視", "萬家福．樂家康", HEALTH)   # 預估核算只算全省、不顯示區域（12-15：新鮮視不讓業務以為可分區買）
 NATIONAL = "全省"
 MODE_BUDGET = "預算 → 檔次"
 MODE_SPOTS = "檔次 → 預算"
@@ -96,8 +97,8 @@ def estimate_line(platform, region, sec, value, mode, pricing_db, sec_factors, d
     if platform == HEALTH:
         return health_line(sec, value, mode, health_pricing)
     out = {"平台": platform, "區域": region, "秒數": sec}
-    if platform == "萬家福．樂家康" and region != NATIONAL:
-        return {**out, "error": "萬家福．樂家康只有全省（量販＋超市）"}
+    if platform in NATIONAL_ONLY and region != NATIONAL:
+        return {**out, "error": f"{platform}只有全省"}
     p = unit_prices(platform, region, sec, pricing_db, sec_factors)
     if not p:
         return {**out, "error": "設定表查不到這個平台／區域的價格"}
@@ -133,7 +134,7 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
     tag = "b" if is_budget else "s"
     val_label = "預算（元）" if is_budget else "檔次"
     st.caption("每列一項：直接點下拉選平台、區域、秒數，再填數字。多區請按「＋ 新增一列」。"
-               "萬家福．樂家康、全民健康視只有全省；健康視在「檔次 → 預算」時填曝光次數。")
+               "新鮮視、萬家福．樂家康、全民健康視只算全省；健康視在「檔次 → 預算」時填曝光次數。")
 
     ss = st.session_state
     ids = ss.setdefault("est_ids", [0])
@@ -143,11 +144,16 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
         show = n == 0   # 只有第一列顯示欄位標題，下面幾列對齊
         vis = "visible" if show else "collapsed"
         plat = cols[0].selectbox("平台", list(PLATFORMS), key=f"est_p_{rid}", label_visibility=vis)
-        only_nat = plat in ("萬家福．樂家康", HEALTH)
-        if only_nat:
-            ss[f"est_r_{rid}"] = NATIONAL
-        region = cols[1].selectbox("區域", [NATIONAL] + list(REGIONS_ORDER), key=f"est_r_{rid}",
-                                   format_func=region_display, disabled=only_nat, label_visibility=vis)
+        if plat in NATIONAL_ONLY:   # 不顯示區域選單，只標示全省
+            region = NATIONAL
+            with cols[1]:
+                head = ("<div style='color:#3A1780;font-weight:600;font-size:.95rem;margin-bottom:6px'>區域</div>"
+                        if show else "")
+                st.markdown(head + "<div style='padding:8px 2px;color:#4B1FA8;font-weight:700'>全省</div>",
+                            unsafe_allow_html=True)
+        else:
+            region = cols[1].selectbox("區域", [NATIONAL] + list(REGIONS_ORDER), key=f"est_r_{rid}",
+                                       format_func=region_display, label_visibility=vis)
         secs = sorted((health_pricing or __import__("health_cue").DEFAULT_PRICING)) if plat == HEALTH else DURATIONS
         if ss.get(f"est_s_{rid}") not in secs:
             ss[f"est_s_{rid}"] = 20 if 20 in secs else secs[0]
