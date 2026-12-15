@@ -407,6 +407,34 @@ st.markdown(
     }
     /* 按鈕字維持原本顏色（主要按鈕是藍底白字） */
     button [data-testid="stMarkdownContainer"] p { color: inherit; }
+    /* 12-15 Jonathan：所有可選的選項更明顯。一般單選／勾選改成有框的小標籤，選中淡紫底；
+       保留圓點／勾勾讓人看得出能點。須放在 nav_group／nav_make 規則之前（同權重，後者覆蓋）。 */
+    [data-testid="stRadio"] [role="radiogroup"] { gap: 8px; flex-wrap: wrap; }
+    [data-testid="stRadio"] label[data-baseweb="radio"],
+    [data-testid="stCheckbox"] label[data-baseweb="checkbox"] {
+        padding: 5px 12px 5px 8px; margin: 0;
+        border: 1.5px solid #E3D4FF; border-radius: 8px; background: #FFFFFF;
+        cursor: pointer; transition: border-color .15s ease, background .15s ease;
+    }
+    [data-testid="stRadio"] label[data-baseweb="radio"]:hover,
+    [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:hover { border-color: #8B3DFF; }
+    [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked),
+    [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) {
+        background: #F3EBFF; border-color: #8B3DFF;
+    }
+    [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) p,
+    [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) p { color: #4B1FA8 !important; font-weight: 700; }
+    [data-testid="stCheckbox"] label[data-baseweb="checkbox"] { display: inline-flex; width: auto; }
+    /* 欄位標題（每一步要填的東西）：深紫加粗，一眼看出「這裡要選」 */
+    [data-testid="stWidgetLabel"] p { color: #3A1780 !important; font-size: 0.95rem; }
+    /* 段落小標（① 這次的客戶、1. 基本資料…）：左側紫色粗線，分出步驟 */
+    [data-testid="stMarkdownContainer"] h3, [data-testid="stMarkdownContainer"] h4 {
+        border-left: 5px solid #8B3DFF; padding: 2px 0 2px 10px; margin-top: 0.6rem;
+        background: linear-gradient(90deg, rgba(139, 61, 255, 0.08), transparent 70%); border-radius: 2px;
+    }
+    /* 摺疊區塊標題加粗、紫框，看得出可以點開 */
+    [data-testid="stExpander"] details { border: 1.5px solid #E3D4FF !important; border-radius: 10px; background: #FFFFFF; }
+    [data-testid="stExpander"] summary p { font-weight: 700; color: #3A1780; }
     /* 製作模式三大類（nav_group）：放大成膠囊按鈕，選中者紫底白字（12-15 Jonathan：要顯眼） */
     .st-key-nav_group [role="radiogroup"] { gap: 14px; flex-wrap: wrap; }
     .st-key-nav_group label[data-baseweb="radio"] {
