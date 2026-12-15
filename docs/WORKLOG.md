@@ -108,3 +108,4 @@
 - 2026-12-14 代理商CUE 的健康視入口拆成「全民健康視（2008傳媒）」「全民健康視（凱絡）」兩個選項，各自固定格式（Jonathan：兩家代理商要分開）。
 - 2026-12-15 主選單新增「預估核算」（`estimate.py`，spec `docs/specs/預估核算.md`）：不登客戶、不存檔，預算→檔次／檔次→預算，可多列合計；公式同一般CUE，測試比對 calculate_plan_data 結果一致。
 - 2026-12-15 預估核算加曝光／人流：每列與合計都顯示，公式同 CUE（compute_reach_from_rows），測試比對一般CUE 一致；app.py 以 inspect 相容 Cloud 舊模組。
+- 2026-12-15 製作模式版面調整（spec `docs/specs/製作模式版面.md`）：第一排 預估核算／做 CUE／代理商CUE，做 CUE 再選第二排；CUE 管理、統計移側欄。cue_mode 內部值不變；畫面測試 47 綠。

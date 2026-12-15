@@ -1090,6 +1090,83 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
 # =============================================================================
 # 主程式邏輯 (Main Execution Block)
 # =============================================================================
+# ---- 製作模式選單（12-15 版面調整，spec docs/specs/製作模式版面.md）----
+NAV_ESTIMATE, NAV_MAKE, NAV_AGENCY = "🧮 預估核算", "📝 做 CUE", "🤝 代理商CUE"
+MAKE_MODES = {   # 第二排顯示名 → 內部模式值
+    "簡易模式": "簡易模式", "一般CUE": "一般CUE", "年約季約": "年約季約細CUE",
+    "專案CUE": "專案CUE", "健康視": "健康視CUE",
+}
+MODE_DESC = {
+    "預估核算": "不用登客戶：用預算算檔次、或用檔次算預算，順便看曝光與人流。",
+    "簡易模式": "只選平台組合＋輸入預算，自動產各秒數版 CUE，最快。",
+    "一般CUE": "自己設定平台、區域、秒數比例，可加回饋、分段、各區不同走期。",
+    "年約季約細CUE": "以已知檔次與實收分配到各波段，每波段獨立存檔。",
+    "專案CUE": "走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定）。",
+    "健康視CUE": "全民健康視（診所螢幕），依預算算曝光次數。",
+    "代理商CUE": "2008傳媒／佳聖／凱絡專用格式（需密碼）。",
+}
+ADMIN_MODES = ("CUE 管理", "統計")
+
+
+def _nav_group_of(mode):
+    if mode == "預估核算":
+        return NAV_ESTIMATE
+    if mode == "代理商CUE":
+        return NAV_AGENCY
+    if mode in MAKE_MODES.values():
+        return NAV_MAKE
+    return None   # CUE 管理／統計（側欄）
+
+
+def _on_nav_group():
+    g = st.session_state.get("nav_group")
+    if g == NAV_ESTIMATE:
+        st.session_state["cue_mode"] = "預估核算"
+    elif g == NAV_AGENCY:
+        st.session_state["cue_mode"] = "代理商CUE"
+    elif g == NAV_MAKE:
+        st.session_state["cue_mode"] = st.session_state.get("_last_make_mode", "簡易模式")
+
+
+def _on_nav_make():
+    st.session_state["cue_mode"] = MAKE_MODES.get(st.session_state.get("nav_make"), "簡易模式")
+
+
+def _render_mode_nav():
+    """兩排選單；回傳目前模式。radio 的值每次由 cue_mode 推回去，所以存檔開啟／側欄切換都會同步。"""
+    ss = st.session_state
+    mode = ss.get("cue_mode") or "簡易模式"
+    if _nav_group_of(mode) is None and mode not in ADMIN_MODES:
+        mode = "簡易模式"
+    ss["cue_mode"] = mode
+    ss["nav_group"] = _nav_group_of(mode)
+    st.radio("製作模式", [NAV_ESTIMATE, NAV_MAKE, NAV_AGENCY], key="nav_group", horizontal=True,
+             on_change=_on_nav_group, label_visibility="collapsed")
+    if mode in MAKE_MODES.values():
+        ss["_last_make_mode"] = mode
+        ss["nav_make"] = next(k for k, v in MAKE_MODES.items() if v == mode)
+        st.radio("CUE 類型", list(MAKE_MODES), key="nav_make", horizontal=True, on_change=_on_nav_make)
+    if mode in MODE_DESC:
+        st.caption(MODE_DESC[mode])
+    elif mode in ADMIN_MODES:
+        st.caption("從側欄進入；點上方任一類回到製作 CUE。")
+    return mode
+
+
+def _go_admin(mode):
+    st.session_state["cue_mode"] = mode
+
+
+def _render_admin_nav():
+    """側欄：CUE 管理、統計（原本在製作模式那排）。"""
+    cur = st.session_state.get("cue_mode")
+    c1, c2 = st.columns(2)
+    c1.button("📁 CUE 管理", key="nav_admin_manage", use_container_width=True, on_click=_go_admin, args=("CUE 管理",),
+              type="primary" if cur == "CUE 管理" else "secondary")
+    c2.button("📊 統計", key="nav_admin_stats", use_container_width=True, on_click=_go_admin, args=("統計",),
+              type="primary" if cur == "統計" else "secondary")
+
+
 def main():
     ragic_ui.apply_new_cue_reset()   # 🆕 開新的 CUE：在畫任何元件前清空（保留登入、主管模式）
     _init_session_state()
@@ -1108,6 +1185,8 @@ def main():
             ragic_ui.render_login_sidebar()
             st.markdown("---")
             ragic_ui.render_my_cues_sidebar()
+            st.markdown("---")
+            _render_admin_nav()
             st.markdown("---")
             st.header("🕵️ 主管登入")
             if not st.session_state.is_supervisor:
@@ -1267,17 +1346,11 @@ def main():
             fmt_idx = 0
         
         # 製作模式（先分流：簡易模式／代理商CUE 與「選擇格式／交換合約」無關，須在其之前分流）
-        mode_options = ["簡易模式", "一般CUE", "年約季約細CUE", "代理商CUE", "專案CUE", "健康視CUE", "預估核算", "CUE 管理", "統計"]
+        # 12-15 版面：第一排三大類（預估核算／做 CUE／代理商CUE），做 CUE 再選第二排；CUE 管理、統計移到側欄。
+        # session_state["cue_mode"] 仍是唯一的模式值（存檔還原、測試都靠它），兩排 radio 只是它的畫面。
         if ragic_ui.NAV_KEY in st.session_state:   # 從「我的 CUE」／CUE 管理開啟存檔
             st.session_state["cue_mode"] = st.session_state.pop(ragic_ui.NAV_KEY)
-        cur_mode = st.session_state.get("cue_mode", "簡易模式")
-        try:
-            mode_idx = mode_options.index(cur_mode)
-        except ValueError:
-            mode_idx = 0
-        cue_mode = st.radio("製作模式", mode_options, index=mode_idx, key="cue_mode", horizontal=True,
-                            help="簡易模式：只選平台組合＋輸入預算，自動產各秒數版 CUE。年約季約細CUE：以已知檔次與實收分配至各波段，每波段獨立存檔。代理商CUE：2008傳媒／佳聖／凱絡專用格式（需密碼）。專案CUE：走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定專案）。健康視CUE：全民健康視（診所螢幕），依預算算曝光次數。預估核算：不登客戶，用預算算檔次或用檔次算預算。CUE 管理：查看／開啟／送出存過的 CUE。統計：每位業務出 CUE 與成交張數。")
-
+        cue_mode = _render_mode_nav()
         if cue_mode == "CUE 管理":
             cue_admin.render_manage()
             return

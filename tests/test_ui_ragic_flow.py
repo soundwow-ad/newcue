@@ -655,3 +655,24 @@ def test_業務加贈申請_主管核准():
     at.run()
     at.button(key="gen_save_gift_ok").click().run()
     assert at.session_state["cue_record"]["snap"]["gift"]["status"] == "核准"
+
+
+def test_mode_nav_two_tiers_and_sidebar():
+    """12-15 版面：三大類＋做 CUE 第二排；CUE 管理／統計在側欄。"""
+    at = _app("簡易模式")
+    _ok(at)
+    assert at.radio(key="nav_group").value == "📝 做 CUE" and at.radio(key="nav_make").value == "簡易模式"
+    at.radio(key="nav_make").set_value("年約季約").run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "年約季約細CUE"
+    at.radio(key="nav_group").set_value("🧮 預估核算").run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "預估核算" and not [r for r in at.radio if r.key == "nav_make"]
+    at.radio(key="nav_group").set_value("📝 做 CUE").run()
+    assert at.session_state["cue_mode"] == "年約季約細CUE"          # 記住上次的 CUE 類型
+    at.button(key="nav_admin_stats").click().run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "統計" and at.radio(key="nav_group").value is None
+    at.radio(key="nav_group").set_value("🤝 代理商CUE").run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "代理商CUE"
