@@ -1,0 +1,81 @@
+# -*- coding: utf-8 -*-
+"""預估核算：預算→檔次須與一般CUE（calculate_plan_data）同結果；檔次→預算反推一致。"""
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from calculator import calculate_plan_data
+from estimate import MODE_BUDGET, MODE_SPOTS, estimate_line
+
+REGS = ["北區", "桃竹苗", "中區", "雲嘉南", "高屏", "東區"]
+
+
+def _db():
+    def media(nat, std_nat, reg, std_reg):
+        d = {"Day_Part": "07-23", "_Region_Std_Spots": {"全省": std_nat}, "Std_Spots": std_nat, "全省": nat}
+        for r in REGS:
+            d[r] = reg
+            d["_Region_Std_Spots"][r] = std_reg
+        return d
+    return {
+        "全家廣播": media([400000, 300000], 480, [100000, 80000], 480),
+        "新鮮視": media([500000, 360000], 504, [120000, 90000], 336),
+        "家樂福": {"量販_全省": {"List": 300000, "Net": 240000, "Std_Spots": 420, "Day_Part": "x"},
+                 "超市_全省": {"List": 100000, "Net": 80000, "Std_Spots": 720, "Day_Part": "x"}},
+    }
+
+
+FACTORS = {"全家廣播": {10: 0.5, 20: 1.0, 30: 1.5}, "新鮮視": {10: 0.5, 20: 1.0}, "家樂福": {20: 1.0, 30: 1.4}}
+
+
+def _cue_spots(media, region, sec, budget):
+    nat = region == "全省"
+    cfg = {media: {"share": 100, "sec_shares": {sec: 100}, "is_national": nat, "regions": ["全省"] if nat else [region]}}
+    rows, total_list, _ = calculate_plan_data(cfg, budget, 30, _db(), FACTORS, {"家樂福_量販": 1, "家樂福_超市": 1}, REGS)
+    return rows[0]["spots"], total_list, rows
+
+
+@pytest.mark.parametrize("plat,media,region,sec,budget", [
+    ("全家廣播", "全家廣播", "全省", 20, 640000),
+    ("全家廣播", "全家廣播", "中區", 30, 123456),
+    ("新鮮視", "新鮮視", "全省", 10, 250000),
+    ("新鮮視", "新鮮視", "北區", 20, 99999),
+    ("萬家福．樂家康", "家樂福", "全省", 30, 300000),
+])
+def test_預算算檔次同一般CUE(plat, media, region, sec, budget):
+    r = estimate_line(plat, region, sec, budget, MODE_BUDGET, _db(), FACTORS)
+    spots, total_list, rows = _cue_spots(media, region, sec, budget)
+    assert r["檔次"] == spots and r["實收"] == budget
+    if region == "全省" or media == "家樂福":
+        assert r["定價"] == total_list
+    if media == "家樂福":
+        assert r["超市檔次"] == rows[1]["spots"]
+
+
+def test_檔次算預算反推回同檔次():
+    r = estimate_line("全家廣播", "全省", 20, 1000, MODE_SPOTS, _db(), FACTORS)
+    assert r["實收"] == 625000   # 300000/480 × 1000
+    back = estimate_line("全家廣播", "全省", 20, r["實收"], MODE_BUDGET, _db(), FACTORS)
+    assert back["檔次"] == 1000
+    odd = estimate_line("全家廣播", "全省", 20, 101, MODE_SPOTS, _db(), FACTORS)
+    assert "偶數" in odd["note"]
+
+
+def test_錯誤輸入():
+    assert "error" in estimate_line("萬家福．樂家康", "北區", 20, 1000, MODE_BUDGET, _db(), FACTORS)
+    assert "error" in estimate_line("全家廣播", "全省", 20, 0, MODE_BUDGET, _db(), FACTORS)
+    assert "error" in estimate_line("全家廣播", "全省", 20, 1000, MODE_BUDGET, {}, FACTORS)
+
+
+def _script():
+    from estimate import render_estimate
+    db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480, "\u5168\u7701": [400000, 300000]}}
+    render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}})
+
+
+def test_畫面():
+    at = AppTest.from_function(_script, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)
+    at.radio(key="est_mode").set_value("檔次 → 預算").run()
+    assert not at.exception, at.exception
+    assert any(m.label == "實收預估合計" and m.value == "$62,500" for m in at.metric)

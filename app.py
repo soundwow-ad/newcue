@@ -1267,7 +1267,7 @@ def main():
             fmt_idx = 0
         
         # 製作模式（先分流：簡易模式／代理商CUE 與「選擇格式／交換合約」無關，須在其之前分流）
-        mode_options = ["簡易模式", "一般CUE", "年約季約細CUE", "代理商CUE", "專案CUE", "健康視CUE", "CUE 管理", "統計"]
+        mode_options = ["簡易模式", "一般CUE", "年約季約細CUE", "代理商CUE", "專案CUE", "健康視CUE", "預估核算", "CUE 管理", "統計"]
         if ragic_ui.NAV_KEY in st.session_state:   # 從「我的 CUE」／CUE 管理開啟存檔
             st.session_state["cue_mode"] = st.session_state.pop(ragic_ui.NAV_KEY)
         cur_mode = st.session_state.get("cue_mode", "簡易模式")
@@ -1276,13 +1276,17 @@ def main():
         except ValueError:
             mode_idx = 0
         cue_mode = st.radio("製作模式", mode_options, index=mode_idx, key="cue_mode", horizontal=True,
-                            help="簡易模式：只選平台組合＋輸入預算，自動產各秒數版 CUE。年約季約細CUE：以已知檔次與實收分配至各波段，每波段獨立存檔。代理商CUE：2008傳媒／佳聖／凱絡專用格式（需密碼）。專案CUE：走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定專案）。健康視CUE：全民健康視（診所螢幕），依預算算曝光次數。CUE 管理：查看／開啟／送出存過的 CUE。統計：每位業務出 CUE 與成交張數。")
+                            help="簡易模式：只選平台組合＋輸入預算，自動產各秒數版 CUE。年約季約細CUE：以已知檔次與實收分配至各波段，每波段獨立存檔。代理商CUE：2008傳媒／佳聖／凱絡專用格式（需密碼）。專案CUE：走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定專案）。健康視CUE：全民健康視（診所螢幕），依預算算曝光次數。預估核算：不登客戶，用預算算檔次或用檔次算預算。CUE 管理：查看／開啟／送出存過的 CUE。統計：每位業務出 CUE 與成交張數。")
 
         if cue_mode == "CUE 管理":
             cue_admin.render_manage()
             return
         if cue_mode == "統計":
             cue_admin.render_stats()
+            return
+        if cue_mode == "預估核算":   # 不需客戶關卡、不存檔（新模組，避免 Cloud 舊模組問題）
+            from estimate import render_estimate
+            render_estimate(PRICING_DB, SEC_FACTORS)
             return
         if cue_mode in ("簡易模式", "年約季約細CUE") and not _customer_bar(cue_mode):
             return
