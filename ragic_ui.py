@@ -269,8 +269,13 @@ def customer_picker(targets, key_prefix, expanded=False):
             return
         idx = st.selectbox(f"找到 {len(found)} 筆（同客戶不同產品會分開列）", range(len(found)),
                            format_func=lambda i: _cust_label(found[i]), key=f"{key_prefix}_cust_pick")
+        newad = st.text_input("📝 廣告名稱（要用新的才填；不填＝用上面選的產品名稱）", key=f"{key_prefix}_cust_newad",
+                              placeholder="例：2027 春節檔",
+                              help="同客戶換新廣告名稱，不用在 Ragic 重建客戶；帶入後也可在下方「📝 廣告名稱」切換或複製客戶存回 Ragic。")
         if st.button("帶入這個客戶", key=f"{key_prefix}_cust_apply", type="primary"):
             _apply(found[idx], targets)
+            if newad.strip():   # 沿用這個客戶編號，只換產品名稱
+                _set_product(targets, newad.strip())
             st.session_state.pop(f"{key_prefix}_ad_pick", None)   # 廣告名稱選單跟著新客戶重來
             st.rerun()
 

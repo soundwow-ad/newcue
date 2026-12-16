@@ -761,3 +761,14 @@ def test_同客戶換廣告名稱與複製建新產品():
     at.run()
     _ok(at)
     assert "_newcust_prefill" not in at.session_state
+
+
+def test_帶入客戶時直接填新廣告名稱():
+    at = _app("簡易模式", _test_gate=True, _fake_customers=[CUSTOMER])
+    at.radio(key="cust_gate").set_value("Ragic 既有客戶").run()
+    at.text_input(key="cust_cust_q").input("客戶甲").run()
+    at.text_input(key="cust_cust_newad").input("春節檔").run()
+    at.button(key="cust_cust_apply").click().run()
+    at.run()
+    _ok(at)
+    assert at.session_state["ragic_customer"]["編號"] == "C01399" and at.session_state["simple_product"] == "春節檔"
