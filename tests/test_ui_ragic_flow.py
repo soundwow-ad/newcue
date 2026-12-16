@@ -818,3 +818,24 @@ def test_交換專案CUE只交換健康視():
     at.run()
     _ok(at)
     assert at.session_state["cue_mode"] == "交換專案CUE" and at.radio(key="barter_kind").value == "只有全民健康視"
+
+
+def test_記住登入_網址帶記號重開免登入():
+    """12-16：登入後網址加 ?t=，新的連線（重新整理／app 重啟）帶同網址自動登入；登出拿掉。只有宜歆的帳號。"""
+    assert not _app("簡易模式").query_params.get("t")                      # 其他人不記住
+    yi = {"email": "yi@x.com", "name": "蔡宜歆", "groups": []}
+    at = _app("簡易模式", ragic_user=yi)
+    tok = at.query_params.get("t")
+    tok = tok[0] if isinstance(tok, list) else tok
+    assert tok
+    at2 = AppTest.from_file(HARNESS, default_timeout=600)
+    at2.query_params["t"] = tok
+    at2.run()
+    assert not at2.exception
+    assert at2.session_state["ragic_user"]["email"] == yi["email"]
+    at2.button(key="ragic_logout").click().run()
+    assert "ragic_user" not in at2.session_state and not at2.query_params.get("t")
+    at3 = AppTest.from_file(HARNESS, default_timeout=600)
+    at3.query_params["t"] = tok[:-2] + "xx"
+    at3.run()
+    assert "ragic_user" not in at3.session_state

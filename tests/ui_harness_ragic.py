@@ -52,6 +52,7 @@ import ragic_ui  # noqa: E402
 from ragic_booking import cue2  # noqa: E402
 
 ragic_ui.write_enabled = lambda: True
+ragic_ui._token_secret = lambda: "test-secret"   # 記住登入的簽章金鑰（不讀 Secrets）
 ragic_ui._options = lambda field_name: []   # 客服等下拉選項不連 Ragic
 ragic_ui._order_opts = lambda field_name: []
 ragic_ui._search = lambda q: list(st.session_state.get("_fake_customers", []))   # 客戶搜尋改假資料

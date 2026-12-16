@@ -12,6 +12,7 @@ import tempfile
 import streamlit as st
 
 import ad_names
+import login_token
 from config import _secret
 from ragic_booking import auth
 from ragic_booking import fields as rf
@@ -136,8 +137,49 @@ def dev_login_user(pwd):
 # =============================================================================
 # 登入（側欄）
 # =============================================================================
+def _token_secret():
+    return login_token.secret_from(_secret)
+
+
+def _remember_login(u):
+    """記住登入：網址加簽章 ?t=（7 天），重新整理或 app 重啟後自動登入（spec docs/specs/記住登入.md）。"""
+    if not login_token.allowed(u, _secret):   # 只有名單上的帳號（預設宜歆）記住登入
+        return
+    try:
+        tok = login_token.make(u, _token_secret())
+        if tok and st.query_params.get(login_token.QUERY_KEY) != tok:
+            st.query_params[login_token.QUERY_KEY] = tok
+    except Exception:  # noqa: BLE001  記不住就算了，不影響登入
+        pass
+
+
+def _forget_login():
+    try:
+        st.query_params.pop(login_token.QUERY_KEY, None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def restore_login():
+    """沒登入但網址帶有效的 ?t= → 直接登入；無效或過期就拿掉。"""
+    if current_user() or st.session_state.get(SS_PENDING):
+        return
+    try:
+        tok = st.query_params.get(login_token.QUERY_KEY)
+    except Exception:  # noqa: BLE001
+        return
+    if not tok:
+        return
+    u = login_token.verify(tok, _token_secret())
+    if u and login_token.allowed(u, _secret):
+        st.session_state[SS_USER] = u
+    else:
+        _forget_login()
+
+
 def render_login_sidebar():
     st.header("👤 Ragic 帳號")
+    restore_login()
     pending = st.session_state.get(SS_PENDING)
     if pending:   # 預設密碼登入：改完密碼才算登入
         st.warning(f"{pending['name']}，第一次登入請先設定自己的密碼（預設密碼 123456 不能繼續使用）。")
@@ -150,6 +192,9 @@ def render_login_sidebar():
         return
     u = current_user()
     if u:
+        remember = login_token.allowed(u, _secret)
+        if remember and not st.query_params.get(login_token.QUERY_KEY):
+            _remember_login(u)   # 已登入的人也補上（含第一次改完密碼）
         st.success(f"✅ {u['name']}")
         with st.expander("帳號資訊", expanded=False):
             st.caption(u["email"])
@@ -158,9 +203,12 @@ def render_login_sidebar():
             with st.expander("🔑 修改密碼", expanded=False):
                 if _change_password_form(u["email"], "pw_change_form", need_old=True):
                     st.success("密碼已更新")
+        if remember:
+            st.caption("🔒 已記住登入 7 天：重新整理或 app 重啟不用再登入（網址含登入記號，勿把網址轉給別人；用公用電腦請按登出）。")
         if st.button("登出", key="ragic_logout"):
             st.session_state.pop(SS_USER, None)
             st.session_state.pop(SS_CUSTOMER, None)
+            _forget_login()
             st.rerun()
         return
     with st.form("ragic_login_form", clear_on_submit=False):
