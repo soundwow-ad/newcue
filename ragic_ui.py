@@ -238,7 +238,11 @@ def customer_picker(targets, key_prefix, expanded=False):
                 st.session_state[key] = vals[f]
     sel = st.session_state.get(SS_CUSTOMER)
     title = f"🔗 Ragic 客戶：{sel['編號']} {sel['名稱']}" if sel else "🔎 從 Ragic 帶入客戶"
-    with st.expander(title, expanded=expanded):
+    exp = st.expander(title, expanded=expanded)
+    if sel and current_user():   # 廣告名稱放在收合區塊外，帶入後直接看得到（12-16 Jonathan：收在裡面找不到）
+        with st.container(border=True):
+            _ad_name_box(sel, targets, key_prefix)
+    with exp:
         if not current_user():
             st.caption("請先在左側以 Ragic 帳號登入。")
             return
@@ -247,7 +251,6 @@ def customer_picker(targets, key_prefix, expanded=False):
                        f"現折 {sel['現折'] or '—'}％｜退佣 {sel['退佣'] or '—'}％｜付款 {sel['付款條件'] or '—'}")
             st.caption("要改 CUE 上顯示的客戶名稱，直接改下方客戶名稱欄（組合快排在「客戶名稱／業務…」展開區）；"
                        "改名不影響訂檔，送 Ragic 仍以這個客戶編號為準。")
-            _ad_name_box(sel, targets, key_prefix)
             if st.button("取消帶入", key=f"{key_prefix}_cust_clear"):
                 st.session_state.pop(SS_CUSTOMER, None)
                 for k in (f"{key_prefix}_ad_pick", f"{key_prefix}_ad_new"):
@@ -322,7 +325,7 @@ def _ad_name_box(sel, targets, key_prefix):
     choice = st.selectbox(f"📝 廣告名稱（這個客戶在 Ragic 有 {len(names)} 個）", opts, key=pk,
                           help="選既有的會改帶那一筆客戶（客戶編號跟著換）；客戶相同、廣告名稱是新的，選最下面「＋ 新的廣告名稱」。")
     if choice == ad_names.NEW_OPTION:
-        new = st.text_input("新廣告名稱", key=f"{key_prefix}_ad_new", placeholder="例：2027 春節檔")
+        new = st.text_input("輸入新的廣告名稱", key=f"{key_prefix}_ad_new", placeholder="例：2027 春節檔")
         b1, b2 = st.columns(2)
         if b1.button("只用在這張 CUE", key=f"{key_prefix}_ad_use", disabled=not new.strip(),
                      help="沿用目前的客戶編號訂檔，只把產品名稱改成新名稱；Ragic 客戶表不新增。"):
