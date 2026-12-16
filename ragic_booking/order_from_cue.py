@@ -129,7 +129,7 @@ def derive_from_income(d):
 def default_category(snap):
     """收入類別預設（10-21 讀訂檔 300 筆）：產業別公家機關→公家（31/31）；客戶／產品含「統一」→統一；其餘商品。可改。"""
     h, cust = snap.get("header", {}), snap.get("customer") or {}
-    if h.get("format") == "元朗":   # 元朗抬頭＝交換合約
+    if h.get("format") == "元朗" or h.get("barter"):   # 元朗抬頭／交換專案CUE＝交換合約
         return "交換"
     if "公家" in str(cust.get("產業別") or "") or "公家" in str(cust.get("類別") or ""):
         return "公家"

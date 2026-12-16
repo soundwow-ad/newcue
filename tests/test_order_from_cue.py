@@ -555,3 +555,8 @@ def test_全民健康視列不送訂檔():
     assert "全民健康視" not in o.平台 and o.平台 == ["新鮮視"]
     assert all(r["平台細項"] != "全民健康視" for r in o.收入明細)
     assert sum(int(r["實收金額未稅"]) for r in o.收入明細 if r["平台細項"] != "製作收入") == 30000
+
+
+def test_交換專案CUE其他抬頭也預設交換():
+    snap = cs.make_snapshot("一般CUE", {"format": "東吳", "client": "冰點空調", "barter": True}, [])
+    assert oc.default_category(snap) == "交換"

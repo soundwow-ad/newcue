@@ -94,7 +94,7 @@ def _generate(combo_key, budget, start_iso, end_iso, client, tax_id, product,
 
 
 # 一鍵CUE 公司格式：東吳＝簡易模式原版面（宜歆範本）；聲活／鉑霖＝一般CUE 同款版面（simple_general）
-FORMAT_OPTIONS = ["東吳", "聲活", "鉑霖", "元朗"]   # 元朗＝交換合約用，版面同聲活
+FORMAT_OPTIONS = ["東吳", "聲活", "鉑霖"]   # 12-16：元朗（交換合約）只在一般流程的「交換專案CUE」出現
 BARTER_FORMATS = {"元朗"}   # 交換合約格式：檔次依定價核算（宜歆 10/22 #4-2）
 
 
@@ -236,8 +236,10 @@ def render_simple_cue(store_counts_num=None, pricing_db=None, sec_factors=None,
     # 公司格式（僅子公司組合；代理商模板有自己的抬頭）
     fmt = "東吳"
     if not is_agency:
+        if st.session_state.get("simple_format") not in FORMAT_OPTIONS:
+            st.session_state.pop("simple_format", None)   # 舊存檔的元朗 → 回預設
         fmt = st.radio("選擇格式", FORMAT_OPTIONS, horizontal=True, key="simple_format",
-                       help="東吳：公司範本版面。聲活／鉑霖：與一般CUE 選該格式時的版面相同。元朗：交換合約，檔次依定價核算。")
+                       help="東吳：公司範本版面。聲活／鉑霖：與一般CUE 選該格式時的版面相同。交換合約請用 CUE 類型「交換專案CUE」。")
         if fmt in BARTER_FORMATS:
             st.caption("📌 **交換合約**：檔次依**定價**核算（企頻全省 40 萬、新鮮視全省 15 萬），不依實收價。")
     barter = fmt in BARTER_FORMATS

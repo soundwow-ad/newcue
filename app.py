@@ -674,6 +674,8 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
                 w["combo_net"] = w["combo_net"][:n_combos]
 
     loaded_fmt = st.session_state.get("temp_format_type", "東吳")
+    if st.session_state.get("aq_format") not in list(fmt_options) + AQ_AGENCY_FORMATS:
+        st.session_state.pop("aq_format", None)   # 舊存檔選過已移除的格式（如元朗）→ 回預設，免得選項不在清單內出錯
     try:
         fmt_idx_cur = fmt_options.index(loaded_fmt)
     except Exception:
@@ -1163,14 +1165,18 @@ NAV_ESTIMATE, NAV_MAKE, NAV_AGENCY = "🧮 預估核算", "📝 做 CUE", "🤝 
 MAKE_MODES = {   # 第二排顯示名 → 內部模式值
     # 12-15「簡易模式」改名「組合快排」（內部模式值不變）
     "組合快排": "簡易模式", "一般CUE": "一般CUE", "年約季約": "年約季約細CUE",
-    "專案CUE": "專案CUE", "健康視單排": "健康視CUE",   # 12-15 改名：與一般CUE 勾健康視區分
+    "專案CUE": "專案CUE", "交換專案CUE": "交換專案CUE",   # 12-16：交換合約獨立成一類，其他類型不再出現交換／元朗
+    "健康視單排": "健康視CUE",   # 12-15 改名：與一般CUE 勾健康視區分
 }
+BARTER_MODE = "交換專案CUE"   # 畫面走一般CUE 流程、固定交換合約；存檔模式仍記「一般CUE」（header barter=True）
+BARTER_FORMATS = ["元朗", "東吳", "聲活", "鉑霖"]   # 元朗＝交換合約專用抬頭（預設）
 MODE_DESC = {
     "預估核算": "不用登客戶：用預算算檔次、或用檔次算預算，順便看曝光與人流。",
     "簡易模式": "只選平台組合＋輸入預算，自動產各秒數版 CUE，最快。",
     "一般CUE": "自己設定平台、區域、秒數比例，可加回饋、分段、各區不同走期；健康視和其他平台一起賣，在這裡勾「全民健康視」排同一張。",
     "年約季約細CUE": "以已知檔次與實收分配到各波段，每波段獨立存檔。",
     "專案CUE": "走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定）。",
+    "交換專案CUE": "交換合約專用：排法同一般CUE，檔次依定價核算（企頻全省 40 萬、新鮮視全省 15 萬），不提供回饋；格式預設元朗。",
     "健康視CUE": "只賣全民健康視時用：健康視專用版面，可加贈列（公益贈檔）、自填曝光次數。和其他平台一起賣請用「一般CUE」勾健康視。",
     "代理商CUE": "2008傳媒／佳聖／凱絡專用格式（需密碼）。",
 }
@@ -1448,7 +1454,7 @@ def main():
         
         # 修改：處理格式的預設選擇 (東吳/聲活/鉑霖)
         loaded_fmt = st.session_state.get('temp_format_type', '東吳')
-        fmt_options = ["東吳", "聲活", "鉑霖", "元朗"]   # 元朗＝交換合約用，版面同聲活（宜歆 10/21 #4）
+        fmt_options = ["東吳", "聲活", "鉑霖"]   # 12-16：元朗（交換合約）只在「交換專案CUE」出現
         try:
             fmt_idx = fmt_options.index(loaded_fmt)
         except:
@@ -1517,7 +1523,16 @@ def main():
             render_health_cue(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL))
             return
 
-        format_type = st.radio("選擇格式", fmt_options, index=fmt_idx, horizontal=True)
+        is_barter_contract = cue_mode == BARTER_MODE
+        if is_barter_contract:   # 交換專案CUE：以下全部走一般CUE 流程
+            cue_mode = "一般CUE"
+            if st.session_state.get("barter_format") not in BARTER_FORMATS:
+                st.session_state.pop("barter_format", None)
+            format_type = st.radio("選擇格式", BARTER_FORMATS, horizontal=True, key="barter_format",
+                                   help="元朗＝交換合約專用抬頭（版面同聲活）；也可用其他公司抬頭。")
+        else:
+            format_type = st.radio("選擇格式", fmt_options, index=fmt_idx, horizontal=True)
+        st.session_state["is_barter_contract"] = is_barter_contract
         if not _customer_bar(cue_mode):   # 宜歆 #7-1：選完模式、格式先確認客戶
             return
         if cue_mode == "專案CUE":
@@ -1525,15 +1540,8 @@ def main():
                                         help="走期、秒數、檔次與金額皆固定，只需填客戶資料。")
             _render_fixed_project_cue(project_name, format_type, STORE_COUNTS_NUM, SALES_MAP, PRICING_DB, SEC_FACTORS, REGIONS_ORDER)
             return
-        # 元朗＝交換合約專用抬頭：自動勾選且鎖定（宜歆 10/22 #4-2：交換依定價核算）
-        if format_type == "元朗":
-            st.session_state["is_barter_contract"] = True
-        st.session_state.setdefault("is_barter_contract", False)
-        is_barter_contract = st.checkbox("是否為交換合約", key="is_barter_contract",
-                                         disabled=(format_type == "元朗"),
-                                         help="交換合約：檔次依定價計算（企頻全省 40 萬、新鮮視全省 15 萬），不提供優惠回饋檔次。元朗格式固定為交換合約。")
-        if format_type == "元朗":   # 鎖住的勾是灰的、看不出已勾（宜歆 4-3 10/29）
-            st.caption("✅ 元朗格式固定為交換合約，已自動勾選（不用手動勾）；檔次依定價核算。")
+        if is_barter_contract:   # 12-16：交換合約改由 CUE 類型「交換專案CUE」選，不再有勾選框
+            st.caption("🔁 **交換合約**：檔次依定價核算，不提供回饋。")
         net_terms = _bolin_net_terms_inputs() if format_type == "鉑霖" else None
 
         c1, c2, c3, c4, c5_sales = st.columns(5)
@@ -2393,7 +2401,8 @@ def main():
                 "一般CUE",
                 {"client": client_name, "tax_id": client_tax_id, "product": product_name, "format": format_type,
                  "sales": SALES_MAP.get(sales_person, sales_person), "start": start_date, "end": end_date,
-                 "budget": total_budget_input, "final": final_budget_val, "prod_cost": prod_cost_input},
+                 "budget": total_budget_input, "final": final_budget_val, "prod_cost": prod_cost_input,
+                 "barter": bool(is_barter_contract)},
                 _waves, customer=st.session_state.get(ragic_ui.SS_CUSTOMER),
                 restore={k: st.session_state.get(k) for k in ("cb_hv", "hv_share", "hv_sec", "hv_days")})
             if _gift:

@@ -1284,6 +1284,11 @@ def open_record(rec, snap):
         st.session_state[SS_CUSTOMER] = cs.from_jsonable(snap["customer"])
     # 「製作模式」選單可能已在本次執行畫出（例如從 CUE 管理頁開啟），改由下一次執行在畫選單前套用
     st.session_state[NAV_KEY] = nav[0]
+    h = snap.get("header") or {}
+    if mode == "一般CUE" and (h.get("barter") or h.get("format") == "元朗" or st.session_state.get("is_barter_contract")):
+        st.session_state[NAV_KEY] = "交換專案CUE"   # 12-16：交換合約的一般CUE 存檔開在「交換專案CUE」
+        if h.get("format") in ("元朗", "東吳", "聲活", "鉑霖"):
+            st.session_state["barter_format"] = h["format"]
     if nav[1]:
         st.session_state["agency_sub_mode"] = nav[1]
     st.session_state[SS_RECORD] = {"rid": rec["_ragicId"], "serial": str(rec.get(RAGIC_FIELD_SERIAL) or ""),

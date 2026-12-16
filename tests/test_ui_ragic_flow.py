@@ -772,3 +772,30 @@ def test_帶入客戶時直接填新廣告名稱():
     at.run()
     _ok(at)
     assert at.session_state["ragic_customer"]["編號"] == "C01399" and at.session_state["simple_product"] == "春節檔"
+
+
+def test_交換專案CUE獨立一類():
+    """12-16：交換合約改成 CUE 類型「交換專案CUE」；一般CUE／組合快排不再有元朗、交換勾選。"""
+    at = _app("一般CUE")
+    _ok(at)
+    assert "交換專案CUE" in at.radio(key="nav_make").options
+    assert not any(c.label == "是否為交換合約" for c in at.checkbox)
+    assert not any("元朗" in r.options for r in at.radio)
+    at.radio(key="nav_make").set_value("交換專案CUE").run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "交換專案CUE"
+    assert at.radio(key="barter_format").value == "元朗" and at.session_state["is_barter_contract"] is True
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    snap = _rec(at)["snap"]
+    assert snap["mode"] == "一般CUE" and snap["header"]["barter"] is True and snap["header"]["format"] == "元朗"
+    at.radio(key="nav_make").set_value("一般CUE").run()
+    _ok(at)
+    assert at.session_state["is_barter_contract"] is False
+    at.button(key="mycue_open").click().run()
+    at.run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "交換專案CUE" and at.radio(key="barter_format").value == "元朗"
+    at.radio(key="nav_make").set_value("組合快排").run()
+    _ok(at)
+    assert "元朗" not in at.radio(key="simple_format").options
