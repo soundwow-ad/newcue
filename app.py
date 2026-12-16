@@ -1532,7 +1532,7 @@ def main():
             if _bk == BARTER_KINDS[1]:
                 from data_loader import load_health_pricing_from_cloud
                 from health_cue import render_health_cue
-                render_health_cue(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL))
+                render_health_cue(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL), formats=BARTER_FORMATS)
                 return
             cue_mode = "一般CUE"
             if st.session_state.get("barter_format") not in BARTER_FORMATS:

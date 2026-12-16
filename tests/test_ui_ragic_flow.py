@@ -807,6 +807,7 @@ def test_交換專案CUE只交換健康視():
     at.radio(key="barter_kind").set_value("只有全民健康視").run()
     _ok(at)
     assert at.session_state["cue_mode"] == "交換專案CUE"
+    assert at.radio(key="hc_format").options[0] == "元朗" and at.radio(key="hc_format").value == "元朗"
     at.button(key="hc_save_btn").click().run()
     _ok(at)
     rec = _rec(at)
