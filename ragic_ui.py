@@ -11,6 +11,7 @@ import tempfile
 
 import streamlit as st
 
+import ad_names
 from config import _secret
 from ragic_booking import auth
 from ragic_booking import fields as rf
@@ -18,6 +19,8 @@ from ragic_booking import fields as rf
 SS_USER = "ragic_user"           # 登入者 {"email","name","groups"}
 SS_CUSTOMER = "ragic_customer"   # 目前帶入的客戶 {"編號","名稱","統編","產品","類別","現折","退佣",...}
 SS_CUST_FILL = "_ragic_customer_fill"   # 訂檔區帶入的客戶：下次執行由頁首 customer_picker 回填空白的客戶名稱／統編／產品
+SS_NEWCUST_PF = "_newcust_prefill"      # 「複製此客戶建新產品」的預填值（ad_names.prefill_from_raw）；送出成功或取消後清掉
+NEWCUST_PREFIX = "newcust"
 
 
 def write_enabled():
@@ -244,8 +247,11 @@ def customer_picker(targets, key_prefix, expanded=False):
                        f"現折 {sel['現折'] or '—'}％｜退佣 {sel['退佣'] or '—'}％｜付款 {sel['付款條件'] or '—'}")
             st.caption("要改 CUE 上顯示的客戶名稱，直接改下方客戶名稱欄（組合快排在「客戶名稱／業務…」展開區）；"
                        "改名不影響訂檔，送 Ragic 仍以這個客戶編號為準。")
+            _ad_name_box(sel, targets, key_prefix)
             if st.button("取消帶入", key=f"{key_prefix}_cust_clear"):
                 st.session_state.pop(SS_CUSTOMER, None)
+                for k in (f"{key_prefix}_ad_pick", f"{key_prefix}_ad_new"):
+                    st.session_state.pop(k, None)
                 st.rerun()
         q = st.text_input("輸入統一編號、客戶名稱或客戶編號", key=f"{key_prefix}_cust_q")
         if not q.strip():
@@ -262,7 +268,75 @@ def customer_picker(targets, key_prefix, expanded=False):
                            format_func=lambda i: _cust_label(found[i]), key=f"{key_prefix}_cust_pick")
         if st.button("帶入這個客戶", key=f"{key_prefix}_cust_apply", type="primary"):
             _apply(found[idx], targets)
+            st.session_state.pop(f"{key_prefix}_ad_pick", None)   # 廣告名稱選單跟著新客戶重來
             st.rerun()
+
+
+# =============================================================================
+# 廣告名稱：同客戶換／新增廣告名稱（spec docs/specs/廣告名稱切換與複製客戶.md）
+# =============================================================================
+def _siblings_of(sel):
+    q = str(sel.get("統編") or sel.get("名稱") or "").strip()
+    try:
+        found = _search(q) if q else []
+    except Exception:  # noqa: BLE001
+        found = []
+    return ad_names.siblings(sel, found)
+
+
+def _customer_raw(rid):
+    """讀 Ragic 客戶單筆完整資料（中文欄名）；讀不到回空 dict。"""
+    try:
+        d = rf._get_json(rf.form_url(rf.FORM_CUSTOMER, rid) + "?api&v=3")
+    except Exception:  # noqa: BLE001
+        return {}
+    rec = d.get(str(rid)) if isinstance(d, dict) else None
+    return rec if isinstance(rec, dict) else {}
+
+
+def _set_product(targets, name):
+    key = targets.get("product")
+    if key:
+        st.session_state[key] = name
+
+
+def _start_copy(sel, name):
+    raw = _customer_raw(sel.get("rid"))
+    if not raw:
+        st.error("讀不到這個客戶在 Ragic 的完整資料，請稍後再試或直接用「➕ 新增客戶到 Ragic」手填。")
+        return False
+    for k in [k for k in st.session_state if str(k).startswith(NEWCUST_PREFIX + "_")]:
+        del st.session_state[k]   # 清掉舊輸入，預填值才會生效
+    st.session_state[SS_NEWCUST_PF] = ad_names.prefill_from_raw(raw, name)
+    return True
+
+
+def _ad_name_box(sel, targets, key_prefix):
+    """帶入客戶後：選這個客戶在 Ragic 已有的廣告名稱，或新增（只用在這張 CUE／複製客戶存回 Ragic）。"""
+    sibs = _siblings_of(sel)
+    names = [str(c.get("產品") or "（未填產品）") for c in sibs]
+    opts = names + [ad_names.NEW_OPTION]
+    pk = f"{key_prefix}_ad_pick"
+    if st.session_state.get(pk) not in opts:
+        st.session_state[pk] = names[0]
+    choice = st.selectbox(f"📝 廣告名稱（這個客戶在 Ragic 有 {len(names)} 個）", opts, key=pk,
+                          help="選既有的會改帶那一筆客戶（客戶編號跟著換）；客戶相同、廣告名稱是新的，選最下面「＋ 新的廣告名稱」。")
+    if choice == ad_names.NEW_OPTION:
+        new = st.text_input("新廣告名稱", key=f"{key_prefix}_ad_new", placeholder="例：2027 春節檔")
+        b1, b2 = st.columns(2)
+        if b1.button("只用在這張 CUE", key=f"{key_prefix}_ad_use", disabled=not new.strip(),
+                     help="沿用目前的客戶編號訂檔，只把產品名稱改成新名稱；Ragic 客戶表不新增。"):
+            _set_product(targets, new.strip())
+            st.rerun()
+        if b2.button("複製此客戶建新產品", key=f"{key_prefix}_ad_copy", disabled=not new.strip(),
+                     help="把這個客戶的資料全部預填到右邊「➕ 新增客戶到 Ragic」，只換廣告名稱，檢查後送出。"):
+            if _start_copy(sel, new.strip()):
+                _set_product(targets, new.strip())
+                st.rerun()
+        return
+    if choice != names[0]:
+        _apply(sibs[names.index(choice)], targets)
+        st.rerun()
 
 
 # =============================================================================
@@ -290,56 +364,76 @@ def _pick(label, opts, key, default=""):
     return st.text_input(label, default, key=key)
 
 
-def render_new_customer(key_prefix="newcust", expanded=False):
-    """新增成交客戶（Ragic forms13/3）。必填齊才能送；未開啟寫入時只乾跑顯示內容。"""
+def render_new_customer(key_prefix=NEWCUST_PREFIX, expanded=False):
+    """新增成交客戶（Ragic forms13/3）。必填齊才能送；未開啟寫入時只乾跑顯示內容。
+    有「複製此客戶建新產品」的預填值時，欄位先帶原客戶資料（只換產品名稱）。"""
     u = current_user()
-    with st.expander("➕ 新增客戶到 Ragic", expanded=expanded):
+    pf = st.session_state.get(SS_NEWCUST_PF) or {}
+    with st.expander("➕ 新增客戶到 Ragic" + ("（複製客戶建新產品）" if pf else ""), expanded=expanded or bool(pf)):
         if not u:
             st.caption("請先在左側以 Ragic 帳號登入。")
             return
+        if pf:
+            st.info(f"已複製「{pf.get('name', '')}」的資料，產品名稱填「{pf.get('product', '')}」。"
+                    "請確認初次託播金額等欄位後送出。")
+            if st.button("取消複製（清空表單）", key=f"{key_prefix}_pf_clear"):
+                st.session_state.pop(SS_NEWCUST_PF, None)
+                for kk in [kk for kk in st.session_state if str(kk).startswith(key_prefix + "_")]:
+                    del st.session_state[kk]
+                st.rerun()
         d = rf.CustomerDraft()
         k = lambda s: f"{key_prefix}_{s}"
+        v = lambda f, dflt="": pf.get(f) or dflt
+        cats = list(rf.CUSTOMER_CATEGORY_OPTIONS)
+        if v("cat") and v("cat") not in cats:
+            cats.append(v("cat"))
         c1, c2 = st.columns(2)
         with c1:
-            d.客戶名稱 = st.text_input("客戶名稱 *", key=k("name"))
-            d.統一編號 = st.text_input("統一編號 *", key=k("tax"))
-            d.產品名稱 = st.text_input("產品名稱 *", key=k("product"))
-            d.客戶類別 = st.selectbox("客戶類別 *", rf.CUSTOMER_CATEGORY_OPTIONS, key=k("cat"))
-            d.產業別 = _pick("產業別 *", _options("產業別"), k("industry"))
-            d.初次託播金額 = st.text_input("初次託播金額（含稅）*", key=k("amount"))
+            d.客戶名稱 = st.text_input("客戶名稱 *", v("name"), key=k("name"))
+            d.統一編號 = st.text_input("統一編號 *", v("tax"), key=k("tax"))
+            d.產品名稱 = st.text_input("產品名稱 *", v("product"), key=k("product"))
+            d.客戶類別 = st.selectbox("客戶類別 *", cats, index=cats.index(v("cat")) if v("cat") else 0, key=k("cat"))
+            d.產業別 = _pick("產業別 *", _options("產業別"), k("industry"), default=v("industry"))
+            d.初次託播金額 = st.text_input("初次託播金額（含稅）*", v("amount"), key=k("amount"))
         with c2:
-            d.業務 = _pick("業務 *", _options("業務"), k("sales"), default=u["name"])
-            d.主管 = _pick("主管", _options("主管"), k("manager"))
-            d.客服 = _multi("客服 *", _options("客服"), k("cs"))
-            d.付款條件 = _pick("付款條件 *", rf.PAYMENT_TERM_OPTIONS, k("terms"))
-            d.付款方式 = _multi("付款方式 *", rf.PAYMENT_METHOD_OPTIONS, k("paymethod"))
+            d.業務 = _pick("業務 *", _options("業務"), k("sales"), default=v("sales", u["name"]))
+            d.主管 = _pick("主管", _options("主管"), k("manager"), default=v("manager"))
+            d.客服 = _multi("客服 *", _options("客服"), k("cs"), default=v("cs", []))
+            d.付款條件 = _pick("付款條件 *", rf.PAYMENT_TERM_OPTIONS, k("terms"), default=v("terms"))
+            d.付款方式 = _multi("付款方式 *", rf.PAYMENT_METHOD_OPTIONS, k("paymethod"), default=v("paymethod", []))
             pc1, pc2 = st.columns(2)
-            d.現折pct = pc1.text_input("現折 %", key=k("disc"))
-            d.退佣pct = pc2.text_input("退佣 %", "0", key=k("rebate"))
+            d.現折pct = pc1.text_input("現折 %", v("disc"), key=k("disc"))
+            d.退佣pct = pc2.text_input("退佣 %", v("rebate", "0"), key=k("rebate"))
         c3, c4 = st.columns(2)
         with c3:
-            d.承辦人 = st.text_input("承辦人（客戶窗口）*", key=k("contact"))
-            d.職稱 = st.text_input("職稱", key=k("title"))
-            d.專線分機 = st.text_input("專線分機 *", key=k("phone"), placeholder="例：02-2396-3000 #305")
-            d.電子郵件 = st.text_input("電子郵件", key=k("email"))
+            d.承辦人 = st.text_input("承辦人（客戶窗口）*", v("contact"), key=k("contact"))
+            d.職稱 = st.text_input("職稱", v("title"), key=k("title"))
+            d.專線分機 = st.text_input("專線分機 *", v("phone"), key=k("phone"), placeholder="例：02-2396-3000 #305")
+            d.電子郵件 = st.text_input("電子郵件", v("email"), key=k("email"))
         with c4:
-            d.帳款聯絡人 = st.text_input("帳款聯絡人 *", key=k("ar"))
+            d.帳款聯絡人 = st.text_input("帳款聯絡人 *", v("ar"), key=k("ar"))
             # Ragic 帳款聯絡人另有必填「專線/分機2」（12-01 業務回報：漏送 → 被拒且訊息看不出是哪一個）
-            if st.checkbox("帳款聯絡人電話同承辦人", value=True, key=k("ar_same")):
+            _same = not pf or (v("ar_phone") or v("phone")) == v("phone")
+            if st.checkbox("帳款聯絡人電話同承辦人", value=_same, key=k("ar_same")):
                 d.帳款專線分機 = d.專線分機
             else:
-                d.帳款專線分機 = st.text_input("帳款聯絡人專線分機 *", key=k("ar_phone"), placeholder="例：02-2396-3000 #305")
-            d.通訊地址 = st.text_input("通訊地址 *", key=k("addr"))
+                d.帳款專線分機 = st.text_input("帳款聯絡人專線分機 *", v("ar_phone"), key=k("ar_phone"),
+                                               placeholder="例：02-2396-3000 #305")
+            d.通訊地址 = st.text_input("通訊地址 *", v("addr"), key=k("addr"))
             dc1, dc2 = st.columns(2)
-            _close = dc1.date_input("每月結帳日 *", value=None, key=k("close"))
-            _bill = dc2.date_input("每月請款日 *", value=None, key=k("bill"))
+            _close = dc1.date_input("每月結帳日 *", value=pf.get("close"), key=k("close"))
+            _bill = dc2.date_input("每月請款日 *", value=pf.get("bill"), key=k("bill"))
             d.每月結帳日 = _close.strftime("%Y/%m/%d") if _close else ""
             d.每月請款日 = _bill.strftime("%Y/%m/%d") if _bill else ""
-        d.客戶重要注意事項 = st.text_input("客戶重要注意事項 *", "無", key=k("note"))
-        biz = st.file_uploader("工商登記公示資料（PDF）*", type=["pdf"], key=k("biz"))
+        d.客戶重要注意事項 = st.text_input("客戶重要注意事項 *", v("note", "無"), key=k("note"))
+        reuse = ""
+        if pf.get("file"):
+            if st.checkbox(f"沿用原客戶的工商登記公示資料（{ad_names.file_name(pf['file'])}）", value=True, key=k("reuse_biz")):
+                reuse = pf["file"]
+        biz = None if reuse else st.file_uploader("工商登記公示資料（PDF）*", type=["pdf"], key=k("biz"))
 
         miss = rf.missing_required_customer(d)["blocking"]
-        if not biz:
+        if not biz and not reuse:
             miss.append("工商登記公示資料（上傳 PDF）")
         if miss:
             st.warning("尚缺必填：" + "、".join(m.split("（")[0] for m in miss))
@@ -347,25 +441,43 @@ def render_new_customer(key_prefix="newcust", expanded=False):
         live = write_enabled()
         with st.popover("👀 預覽將寫入 Ragic 的內容"):
             st.json({"表單": rf.FORM_CUSTOMER, "欄位": rf.customer_payload_json(d),
-                     "附件": biz.name if biz else None})
+                     "附件": biz.name if biz else (ad_names.file_name(reuse) if reuse else None)})
         if not live:
             st.info("目前為**乾跑模式**：只預覽、不會寫入 Ragic（管理者在 Secrets 設 RAGIC_WRITE_ENABLED 後才會正式寫入）。")
         if st.button("送出新增客戶", key=k("submit"), type="primary", disabled=bool(miss) or not live):
-            _submit_customer(d, biz)
+            _submit_customer(d, biz, reuse)
 
 
-def _submit_customer(d, biz):
+def _download_customer_file(fv):
+    """下載原客戶的附件（hash@檔名）；失敗回 None。"""
+    from config import DEFAULT_RAGIC_KEY
+    from ragic_booking import cue2
+    return cue2.download_file(rf.form_url(rf.FORM_CUSTOMER), DEFAULT_RAGIC_KEY, fv)
+
+
+def _submit_customer(d, biz, reuse=""):
     from ragic_booking import write as rw
+    if biz is not None:
+        fname, content = biz.name, biz.getvalue()
+    else:
+        fname, content = ad_names.file_name(reuse), _download_customer_file(reuse)
+        if not content:
+            st.error("下載原客戶的工商登記公示資料失敗：請取消勾選「沿用」，改上傳 PDF。")
+            return
     tuples = rf.customer_form_tuples(d)
     with tempfile.TemporaryDirectory() as td:
-        path = os.path.join(td, biz.name)
+        path = os.path.join(td, os.path.basename(fname) or "工商登記.pdf")
         with open(path, "wb") as f:
-            f.write(biz.getvalue())
+            f.write(content)
         res = rw.create_record_with_files(rf.FORM_CUSTOMER, tuples, {rf.CustomerWriteF.工商登記公示資料: path})
     if not res.ok:
         st.error(f"新增失敗：{res.error}")
         return
-    st.success(f"已新增客戶（Ragic 紀錄 {res.rid}）。客戶編號由 Ragic 自動產生，可用上方搜尋帶入。")
+    copied = bool(st.session_state.pop(SS_NEWCUST_PF, None))
+    if copied:
+        st.success(f"已新增「{d.產品名稱}」（Ragic 紀錄 {res.rid}）。到左邊「📝 廣告名稱」選它，就會改帶這一筆（客戶編號由 Ragic 自動產生）。")
+    else:
+        st.success(f"已新增客戶（Ragic 紀錄 {res.rid}）。客戶編號由 Ragic 自動產生，可用上方搜尋帶入。")
     st.cache_data.clear()
 
 

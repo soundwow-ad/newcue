@@ -724,3 +724,40 @@ def test_一般CUE加健康視同一張():
     at.button(key="mycue_open").click().run()
     _ok(at)
     assert at.session_state["cb_hv"] is True
+
+
+def test_同客戶換廣告名稱與複製建新產品():
+    """12-16：帶入客戶後可選同客戶其他廣告名稱、只用在這張 CUE 的新名稱，或複製客戶資料建新產品。"""
+    import ragic_ui
+    sib = dict(CUSTOMER, rid="10", 編號="C01400", 產品="產品丙")
+    other = dict(CUSTOMER, rid="11", 編號="C09999", 名稱="別家", 統編="87654321", 產品="別家產品")
+    at = _app("簡易模式", _fake_customers=[CUSTOMER, sib, other], ragic_customer=CUSTOMER, simple_product="產品乙")
+    _ok(at)
+    pick = at.selectbox(key="cust_ad_pick")
+    assert pick.options == ["產品乙", "產品丙", ragic_ui.ad_names.NEW_OPTION]   # 別家不列
+    pick.set_value("產品丙").run()
+    at.run()
+    _ok(at)
+    assert at.session_state["ragic_customer"]["編號"] == "C01400" and at.session_state["simple_product"] == "產品丙"
+    # 新名稱只用在這張 CUE：客戶編號不變
+    at.selectbox(key="cust_ad_pick").set_value(ragic_ui.ad_names.NEW_OPTION).run()
+    at.text_input(key="cust_ad_new").input("春節檔").run()
+    at.button(key="cust_ad_use").click().run()
+    at.run()
+    _ok(at)
+    assert at.session_state["simple_product"] == "春節檔" and at.session_state["ragic_customer"]["編號"] == "C01400"
+    # 複製客戶建新產品：右邊新增客戶表單預填
+    at.session_state["_fake_cust_raw"] = {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345678", "客戶類別": "直客",
+                                         "承辦人": "林窗口", "專線/分機": "02-1234", "工商登記公示資料": "h@登記.pdf"}
+    at.text_input(key="cust_ad_new").input("尾牙檔").run()
+    at.button(key="cust_ad_copy").click().run()
+    at.run()
+    _ok(at)
+    assert at.text_input(key="newcust_product").value == "尾牙檔"
+    assert at.text_input(key="newcust_name").value == "客戶甲股份有限公司"
+    assert at.text_input(key="newcust_contact").value == "林窗口"
+    assert at.checkbox(key="newcust_reuse_biz").value is True
+    at.button(key="newcust_pf_clear").click().run()
+    at.run()
+    _ok(at)
+    assert "_newcust_prefill" not in at.session_state
