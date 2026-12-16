@@ -457,7 +457,8 @@ def render_health_cue(sales_map, pricing=None, formats=None):
         "健康視CUE",
         {"client": client, "tax_id": tax, "product": ad_name, "format": fmt, "sales": nick, "start": start, "end": end,
          "budget": r["net"], "final": r["net"], "prod_cost": 0, "payment_date": pay, "impressions": r["impressions"],
-         "advertiser": advertiser, "days": rows[0]["days"]},
+         "advertiser": advertiser, "days": rows[0]["days"],
+         "barter": ss.get("cue_mode") == "交換專案CUE"},   # 12-16：從交換專案CUE 排的，重開回交換專案CUE
         [{"label": "", "start": start, "end": end, "rows": snap_rows}],
         restore=ragic_ui.capture(["hc_format", "hc_client", "hc_tax", "hc_advertiser", "hc_ad_name", "hc_sales",
                                   *main_keys.values(), "hc_extra_n", *extra_keys, "hc_sign_deadline",

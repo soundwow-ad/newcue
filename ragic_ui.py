@@ -1289,6 +1289,9 @@ def open_record(rec, snap):
         st.session_state[NAV_KEY] = "交換專案CUE"   # 12-16：交換合約的一般CUE 存檔開在「交換專案CUE」
         if h.get("format") in ("元朗", "東吳", "聲活", "鉑霖"):
             st.session_state["barter_format"] = h["format"]
+    if mode == "健康視CUE" and h.get("barter"):
+        st.session_state[NAV_KEY] = "交換專案CUE"
+        st.session_state["barter_kind"] = "只有全民健康視"
     if nav[1]:
         st.session_state["agency_sub_mode"] = nav[1]
     st.session_state[SS_RECORD] = {"rid": rec["_ragicId"], "serial": str(rec.get(RAGIC_FIELD_SERIAL) or ""),

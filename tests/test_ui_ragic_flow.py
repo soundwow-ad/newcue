@@ -799,3 +799,21 @@ def test_交換專案CUE獨立一類():
     at.radio(key="nav_make").set_value("組合快排").run()
     _ok(at)
     assert "元朗" not in at.radio(key="simple_format").options
+
+
+def test_交換專案CUE只交換健康視():
+    """12-16：交換專案CUE 選「只有全民健康視」直接用健康視版面排，存檔重開回交換專案CUE。"""
+    at = _app("交換專案CUE", hc_client="客戶甲", ragic_customer=CUSTOMER)
+    at.radio(key="barter_kind").set_value("只有全民健康視").run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "交換專案CUE"
+    at.button(key="hc_save_btn").click().run()
+    _ok(at)
+    rec = _rec(at)
+    assert rec["mode"] == "健康視CUE" and rec["snap"]["header"]["barter"] is True
+    at.radio(key="barter_kind").set_value("門市平台（可加健康視）").run()
+    at.radio(key="nav_make").set_value("一般CUE").run()
+    at.button(key="mycue_open").click().run()
+    at.run()
+    _ok(at)
+    assert at.session_state["cue_mode"] == "交換專案CUE" and at.radio(key="barter_kind").value == "只有全民健康視"

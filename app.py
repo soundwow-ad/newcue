@@ -1170,13 +1170,14 @@ MAKE_MODES = {   # 第二排顯示名 → 內部模式值
 }
 BARTER_MODE = "交換專案CUE"   # 畫面走一般CUE 流程、固定交換合約；存檔模式仍記「一般CUE」（header barter=True）
 BARTER_FORMATS = ["元朗", "東吳", "聲活", "鉑霖"]   # 元朗＝交換合約專用抬頭（預設）
+BARTER_KINDS = ["門市平台（可加健康視）", "只有全民健康視"]
 MODE_DESC = {
     "預估核算": "不用登客戶：用預算算檔次、或用檔次算預算，順便看曝光與人流。",
     "簡易模式": "只選平台組合＋輸入預算，自動產各秒數版 CUE，最快。",
     "一般CUE": "自己設定平台、區域、秒數比例，可加回饋、分段、各區不同走期；健康視和其他平台一起賣，在這裡勾「全民健康視」排同一張。",
     "年約季約細CUE": "以已知檔次與實收分配到各波段，每波段獨立存檔。",
     "專案CUE": "走期／檔次／金額固定的專案（如萬家福／樂家康過年、中元限定）。",
-    "交換專案CUE": "交換合約專用：排法同一般CUE，檔次依定價核算（企頻全省 40 萬、新鮮視全省 15 萬），不提供回饋；格式預設元朗。",
+    "交換專案CUE": "廣告交換都在這裡：有門市平台的排法同一般CUE（檔次依定價核算、不提供回饋，格式預設元朗）；只交換健康視選「只有全民健康視」。",
     "健康視CUE": "只賣全民健康視時用：健康視專用版面，可加贈列（公益贈檔）、自填曝光次數。和其他平台一起賣請用「一般CUE」勾健康視。",
     "代理商CUE": "2008傳媒／佳聖／凱絡專用格式（需密碼）。",
 }
@@ -1525,6 +1526,14 @@ def main():
 
         is_barter_contract = cue_mode == BARTER_MODE
         if is_barter_contract:   # 交換專案CUE：以下全部走一般CUE 流程
+            # 12-16 Jonathan：廣告交換都放這裡，只交換健康視也在這裡排（用健康視單排的版面），不用切到健康視單排
+            _bk = st.radio("交換內容", BARTER_KINDS, key="barter_kind", horizontal=True,
+                           help="只交換全民健康視：用健康視專用版面（可加贈列、自填曝光次數）。有門市平台：排法同一般CUE，也可勾健康視一起排。")
+            if _bk == BARTER_KINDS[1]:
+                from data_loader import load_health_pricing_from_cloud
+                from health_cue import render_health_cue
+                render_health_cue(SALES_MAP, load_health_pricing_from_cloud(GSHEET_SHARE_URL))
+                return
             cue_mode = "一般CUE"
             if st.session_state.get("barter_format") not in BARTER_FORMATS:
                 st.session_state.pop("barter_format", None)
@@ -2028,7 +2037,8 @@ def main():
             else:
                 st.caption("預算 % 填大於 0 才會排進 CUE。")
             if not config:
-                st.info("一般CUE 需要至少一個門市平台（全家廣播／新鮮視／萬家福．樂家康）。只排健康視請用「健康視CUE」。")
+                st.info("這裡需要至少一個門市平台（全家廣播／新鮮視／萬家福．樂家康）。"
+                        + ("只交換健康視請在上方「交換內容」選「只有全民健康視」。" if is_barter_contract else "只排健康視請用「健康視單排」。"))
 
         # --- 運算與輸出邏輯 ---
         if config:
