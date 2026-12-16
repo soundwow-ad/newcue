@@ -65,7 +65,8 @@ def remarks(start, sign_deadline, fee):
          "CARAT TERMS OF BUSINESS網址：http://file.carat.com.tw/legal/Carat_terms_of_business.pdf。", None),
         (f"4.請於{sd}中午前簽回Cue表確認，並傳真至(02)2717-3011，謝謝", None),
         (f"5.請款說明：{start.month}月媒體費{bill}", "FF0000"),
-        ("6.■以下請PM填寫：", None),
+        ("6.若遇不可抗力因素致媒體長期停播，將按實際播出天數與曝光量，依專案優惠比例核算結案。", None),   # 12-16 Jonathan：所有健康視 CUE 加不可抗力停播條款
+        ("7.■以下請PM填寫：", None),
         ("★廣告稿件已送品牌創意檢視表電子化系統核准製作?", None),
         ("□是，文件編號__________________費用分攤明細__________________。", None),
         ("□否，請於上CUE前完成電子流程送簽。", None),

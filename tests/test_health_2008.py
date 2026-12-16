@@ -42,12 +42,12 @@ def test_excel_matches_sample():
     for x in ("Budget (net) :", "AC 3% :", "5% Tax :", "TOTAL :", 7500, 12875, 270375):
         assert x in v
     rem = [x for x in v if isinstance(x, str) and x.startswith("※")]
-    assert len(rem) == 4 and rem[3] == h8.EXTRA_REMARK_DEFAULT
+    assert len(rem) == 5 and rem[4] == h8.EXTRA_REMARK_DEFAULT and "不可抗力" in rem[3]
 
 
 def test_extra_remarks_and_ac_editable():
     v = _vals(_ws(ac_pct=0, extra_remarks=""))
-    assert len([x for x in v if isinstance(x, str) and x.startswith("※")]) == 3
+    assert len([x for x in v if isinstance(x, str) and x.startswith("※")]) == 4
     assert "AC 0% :" in v and 262500 in v           # 250,000 + 0 + 12,500
 
 

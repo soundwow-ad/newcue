@@ -25,7 +25,7 @@ def test_健康視列與價格表一致():
 def test_備註加兩條且不重複():
     rows = [FV, hm.make_row(15, 1000, 31)]
     rem = hm.add_remarks(["1.a", "2.b"], rows)
-    assert rem[2].startswith("3.全民健康視：因應場域屬性") and rem[3].startswith("4.全民健康視：若實際曝光")
+    assert rem[2].startswith("3.全民健康視：因應場域屬性") and rem[3].startswith("4.全民健康視：若實際曝光") and rem[4].startswith("5.全民健康視：若遇不可抗力")
     assert hm.add_remarks(rem, rows) == rem
     assert hm.add_remarks(["1.a"], [FV]) == ["1.a"]
 

@@ -124,6 +124,7 @@ def remarks(sign_deadline, billing_month, payment_date):
         (f"4. 雙方同意費用請款月份 : {billing_month} ，如有修正必要，將另行告知，並視為正式合約之一部分。", None),
         (f"5. 付款兌現日期：{pay}前兌現。", None),
         ("6. 若實際曝光次數未達購買總量，將延長執行期至達成保證曝光數為止。", "0000FF"),
+        ("7. 若遇不可抗力因素致媒體長期停播，將按實際播出天數與曝光量，依專案優惠比例核算結案。", None),   # 12-16 Jonathan：所有健康視 CUE 加不可抗力停播條款
     ]
 
 
@@ -254,7 +255,8 @@ def build_excel(d, logo_bytes=None):
                                               bottom=_MED if row == T + 3 else (_THIN if col in ("I", "J") else None))
 
     put(f"B{T + 4}", "Remarks：本排程表經雙方確認後視同合約之延伸，具同等法律約束力與效力", _font(26, True), _L)
-    for i, (text, color) in enumerate(remarks(d.get("sign_deadline"), d.get("billing_month", ""), d.get("payment_date"))):
+    _rem = remarks(d.get("sign_deadline"), d.get("billing_month", ""), d.get("payment_date"))
+    for i, (text, color) in enumerate(_rem):
         ws.row_dimensions[T + 5 + i].height = 34.5
         put(f"B{T + 5 + i}", text, _font(24, True, color), _L)
 
@@ -262,7 +264,7 @@ def build_excel(d, logo_bytes=None):
     ws.page_setup.paperSize = 9
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 1
-    ws.print_area = f"A1:J{T + 10}"
+    ws.print_area = f"A1:J{T + 4 + len(_rem)}"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

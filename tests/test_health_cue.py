@@ -29,7 +29,7 @@ def test_calc_uses_given_pricing():
 def test_remarks_and_defaults():
     rem = h.remarks(date(2026, 10, 30), "116/1月", date(2027, 2, 22))
     assert rem[0] == ("1. 請於 2026/10/30 (五) 下午1500前回簽。", "FF0000")
-    assert rem[4][0] == "5. 付款兌現日期：116/2/22前兌現。" and rem[5][1] == "0000FF" and len(rem) == 6
+    assert rem[4][0] == "5. 付款兌現日期：116/2/22前兌現。" and rem[5][1] == "0000FF" and len(rem) == 7 and "不可抗力" in rem[6][0]
     assert h.default_billing(date(2026, 12, 22)) == "116/1月"
     assert h.default_payment(date(2026, 12, 22)) == date(2027, 1, 31)
     assert h.default_payment(date(2026, 11, 5)) == date(2026, 12, 31)
@@ -88,7 +88,7 @@ def test_excel_multi_rows():
     assert ws["F11"].value == "Total" and (ws["H11"].value, ws["I11"].value, ws["J11"].value) == (144000, 281250, 100000)
     assert (ws["J13"].value, ws["J14"].value) == (5000, 105000)
     assert ws["B15"].value.startswith("Remarks") and ws["B21"].value.startswith("6. 若實際曝光次數")
-    assert ws.print_area.endswith("$J$21")
+    assert ws.print_area.endswith("$J$22")
     html = h.preview_html(dict(D, rows=rows))
     assert "公益贈檔" in html and "281,250" in html
 
