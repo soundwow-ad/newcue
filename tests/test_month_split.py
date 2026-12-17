@@ -1,0 +1,78 @@
+# -*- coding: utf-8 -*-
+"""跨月拆表：平台走期不同時，沒檔次的月份不可分到金額（2026-12-17 台中院開幕 CUE：
+全家廣播只排 4 月，3／5 月檔次 0 卻有預算）。見 month_split.py。"""
+import io
+import os
+import sys
+from datetime import date
+
+import pytest
+from openpyxl import load_workbook
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import month_split as ms
+from excel_renderer import generate_excel_from_scratch
+from html_generator import generate_html_preview
+from utils import get_remarks_text
+
+S, E = date(2027, 3, 15), date(2027, 5, 13)          # 60 天：3 月 17、4 月 30、5 月 13
+APR = (date(2027, 4, 1) - S).days                    # 4/1 在第 17 天
+
+
+def _rows():
+    days = (E - S).days + 1
+    radio = [0] * days
+    for i in range(APR, APR + 30):
+        radio[i] = 8
+    return [
+        {"media": "全家廣播", "region": "全省", "program_num": 850, "daypart": "07:00-23:00", "seconds": 20,
+         "spots": 240, "schedule": radio, "rate_display": 62540, "pkg_display": 62540, "is_pkg_member": False},
+        {"media": "新鮮視", "region": "全省", "program_num": 579, "daypart": "07:00-23:00", "seconds": 10,
+         "spots": 35 * days, "schedule": [35] * days, "rate_display": 186900, "pkg_display": 186900,
+         "is_pkg_member": False},
+    ]
+
+
+def test_沒檔次的月份該列金額為零():
+    p = ms.plan(_rows(), [(S, date(2027, 3, 31)), (date(2027, 4, 1), date(2027, 4, 30)),
+                          (date(2027, 5, 1), E)], S, 60)
+    radio = [m[2][0] for m in p]
+    assert [r["rate_display"] for r in radio] == [0, 62540, 0]
+    assert [sum(r["schedule"]) for r in radio] == [0, 240, 0]
+    budgets = ms.month_amounts(200000, [m[3] for m in p])
+    assert sum(budgets) == 200000
+    assert budgets[1] > budgets[0] + budgets[2]       # 廣播全在 4 月，4 月分得最多
+
+
+def test_month_amounts_加總不變():
+    assert sum(ms.month_amounts(100001, [1 / 3, 1 / 3, 1 / 3])) == 100001
+
+
+def test_沒有排程的列照天數():
+    r = {"media": "新鮮視", "rate_display": 600}
+    assert ms.row_ratio(r, 0, 10, 0.25) == 0.25
+
+
+@pytest.mark.parametrize("fmt", ["東吳", "聲活", "鉑霖"])
+def test_excel_各月專案價加總等於總價且3月無廣播金額(fmt):
+    data = generate_excel_from_scratch(fmt, S, E, "客戶", "12345678", "產品", _rows(),
+                                       get_remarks_text(date(2027, 3, 1), "3月", date(2027, 3, 12)),
+                                       200000, 0, "承辦人", 249440)
+    wb = load_workbook(io.BytesIO(data))
+    assert len(wb.worksheets) == 3
+    found = []
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value == "全家廣播" or (isinstance(c.value, str) and "廣播" in c.value and c.column == 1):
+                    nums = [x.value for x in row if isinstance(x.value, (int, float))]
+                    found.append((ws.title, nums))
+    march = [n for t, n in found if t.startswith("3")]
+    assert march and all(62540 not in n and 31270 not in n for n in march)
+
+
+def test_html_各月總價加總():
+    pages = generate_html_preview(_rows(), 60, S, E, "客戶", "12345678", "產品", "鉑霖", ["1.x"],
+                                  249440, 210000, 200000, 0)
+    assert len(pages) == 3

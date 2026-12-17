@@ -137,31 +137,18 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
         client_info_base = f"<b>客戶名稱：</b>{html_escape(c_name)} &nbsp; <b>統編：</b>{html_escape(tax_id)} &nbsp; <b>Product：</b>{html_escape(p_display)} &nbsp; <b>Medium：</b>{html_escape(medium_str)}"
         css = "body { font-family: sans-serif; font-size: 10px; background-color: #ffffff; color: #000000; padding: 5px; } table { border-collapse: collapse; width: 100%; } th, td { border: 0.5pt solid #000; padding: 4px; text-align: center; white-space: nowrap; } .bg-dw-head { background-color: #4472C4; color: white; } .bg-sh-head { background-color: white; color: black; font-weight: bold; border-bottom: 2px solid black; } .bg-bolin-head { background-color: #F8CBAD; color: black; } .bg-weekend { background-color: #FFFFCC; } .right { text-align: right; }"
         pages = []
-        for m_start, m_end in month_ranges:
-            try:
-                day_offset = (m_start - start_dt).days
-            except Exception:
-                day_offset = 0
-            day_offset = max(0, day_offset)
+        # 每列照該月實際檔次分金額、專案價照付費列牌價分月（同 Excel，見 month_split.py）
+        import month_split as _ms
+        _plan = _ms.plan(rows, month_ranges, start_dt, total_days)
+        _budgets = _ms.month_amounts(budget, [p[3] for p in _plan])
+        _lists = _ms.month_amounts(total_list, [p[4] for p in _plan])
+        _prods = _ms.month_amounts(prod or 0, [p[5] for p in _plan])
+        for i, (m_start, m_end, rows_month, _ps, _ls, _dr) in enumerate(_plan):
             days_in_month = (m_end - m_start).days + 1
-            ratio = days_in_month / total_days if total_days else 0
-            rows_month = []
-            for r in rows:
-                r2 = dict(r)
-                sch = r.get("schedule", [])
-                r2["schedule"] = sch[day_offset:day_offset + days_in_month]
-                if isinstance(r.get("rate_display"), (int, float)):
-                    r2["rate_display"] = int(round(r["rate_display"] * ratio))
-                if isinstance(r.get("pkg_display"), (int, float)):
-                    r2["pkg_display"] = int(round(r["pkg_display"] * ratio))
-                if isinstance(r.get("nat_pkg_display"), (int, float)):
-                    r2["nat_pkg_display"] = int(round(r["nat_pkg_display"] * ratio))
-                hm.scale(r2, ratio)
-                rows_month.append(r2)
-            total_list_month = int(round(total_list * ratio))
-            budget_month = int(round(budget * ratio))
-            grand_total_month = int(round((budget + (prod or 0) + _round_half_up((budget + (prod or 0)) * 0.05)) * ratio))
-            prod_month = int(round(prod * ratio))
+            total_list_month = _lists[i]
+            budget_month = _budgets[i]
+            prod_month = _prods[i]
+            grand_total_month = budget_month + prod_month + _round_half_up((budget_month + prod_month) * 0.05)
             table_html = _render_one_month_table(rows_month, days_in_month, m_start, m_end, total_days, format_type, header_cls, budget_month, total_list_month, grand_total_month, prod_month)
             page_header = f"<div style='margin-bottom:10px;'>{client_info_base}<br><b>Period：</b>{m_start.strftime('%Y.%m.%d')} - {m_end.strftime('%Y.%m.%d')}</div>"
             one_page = f"<html><head><style>{css}</style></head><body>{page_header}<div style='overflow-x:auto;'>{table_html}</div>{remarks_block}</body></html>"

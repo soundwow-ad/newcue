@@ -991,31 +991,16 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
 
     # 走期 31 天內（含跨月）不拆表，一張表呈現；超過 31 天且跨月才拆成多頁／多工作表
     if len(month_ranges) > 1 and total_days > 31:
-        # 走期超過一個月且超過 31 天：多工作表／多頁，金額依該月天數比例攤分
+        # 走期超過一個月且超過 31 天：多工作表／多頁。每列照該月實際檔次分金額，
+        # 專案價照付費列牌價分到各月（平台／各區走期不同時，沒檔次的月不分錢）；見 month_split.py
+        import month_split as _ms
+        _plan = _ms.plan(rows, month_ranges, start_dt, total_days)
+        _budgets = _ms.month_amounts(final_budget_val, [p[3] for p in _plan])
+        _prods = _ms.month_amounts(prod_cost or 0, [p[5] for p in _plan])
+        _by_start = {p[0]: (p[2], _budgets[i], _prods[i]) for i, p in enumerate(_plan)}
+
         def build_rows_and_budget(m_start, m_end):
-            try:
-                day_offset = (m_start - start_dt).days
-            except Exception:
-                day_offset = 0
-            day_offset = max(0, day_offset)
-            days_in_month = (m_end - m_start).days + 1
-            ratio = days_in_month / total_days if total_days else 0
-            rows_month = []
-            for r in rows:
-                r2 = dict(r)
-                sch = r.get("schedule", [])
-                r2["schedule"] = sch[day_offset : day_offset + days_in_month]
-                if isinstance(r.get("rate_display"), (int, float)):
-                    r2["rate_display"] = int(round(r["rate_display"] * ratio))
-                if isinstance(r.get("pkg_display"), (int, float)):
-                    r2["pkg_display"] = int(round(r["pkg_display"] * ratio))
-                if isinstance(r.get("nat_pkg_display"), (int, float)):
-                    r2["nat_pkg_display"] = int(round(r["nat_pkg_display"] * ratio))
-                hm.scale(r2, ratio)
-                rows_month.append(r2)
-            budget_month = int(round(final_budget_val * ratio))
-            prod_month = int(round(prod_cost * ratio))
-            return rows_month, budget_month, prod_month
+            return _by_start[m_start]
 
         if format_type == "東吳":
             # 東吳：每月獨立工作表，每頁完整標題與備註（與 HTML 兩頁呈現一致）
