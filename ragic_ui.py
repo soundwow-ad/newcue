@@ -274,6 +274,15 @@ def _apply(c, targets):
     st.session_state[SS_CUSTOMER] = c
 
 
+def _sync_to_mode(c, targets):
+    """帶入客戶後切換 CUE 類型（如組合快排→一般CUE）：這個類型的客戶欄位是空的就補上帶入的客戶。
+    12-17 業務回報：上方顯示 Ragic 客戶傑立悠，下方客戶名稱卻是預設的萬國通路、統編空白。"""
+    vals = {"client": c.get("名稱"), "tax": c.get("統編"), "product": c.get("產品")}
+    for f, key in targets.items():   # 只補還沒填過的欄（讀回存檔、業務手改過的名稱不蓋掉）
+        if key and vals.get(f) and not str(st.session_state.get(key) or "").strip():
+            st.session_state[key] = vals[f]
+
+
 def customer_picker(targets, key_prefix, expanded=False):
     """「從 Ragic 帶入客戶」區塊，放在客戶名稱欄位之上。
     targets：{"client": key, "tax": key, "product": key}，值為該模式輸入欄的 session key
@@ -285,6 +294,8 @@ def customer_picker(targets, key_prefix, expanded=False):
             if key and vals.get(f) and not str(st.session_state.get(key) or "").strip():
                 st.session_state[key] = vals[f]
     sel = st.session_state.get(SS_CUSTOMER)
+    if sel:
+        _sync_to_mode(sel, targets)
     title = f"🔗 Ragic 客戶：{sel['編號']} {sel['名稱']}" if sel else "🔎 從 Ragic 帶入客戶"
     exp = st.expander(title, expanded=expanded)
     if sel and current_user():   # 廣告名稱放在收合區塊外，帶入後直接看得到（12-16 Jonathan：收在裡面找不到）

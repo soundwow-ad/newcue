@@ -895,3 +895,21 @@ def test_分段執行各波實收分開且放同一個檔案():
     xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
                 if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
     assert load_workbook(io.BytesIO(xlsx)).sheetnames == ["波段1", "波段2", "波段3"]
+
+
+def test_帶入客戶後切換CUE類型_客戶欄位跟著帶():
+    """12-17 業務回報：在組合快排帶入 Ragic 客戶後切到一般CUE，上方顯示該客戶，下方客戶名稱卻是預設萬國通路、統編空白。"""
+    at = _app("簡易模式", _test_gate=True, _fake_customers=[CUSTOMER])
+    at.radio(key="cust_gate").set_value("Ragic 既有客戶").run()
+    at.text_input(key="cust_cust_q").input("客戶甲").run()
+    at.button(key="cust_cust_apply").click().run()
+    at.run()
+    at.radio(key="nav_make").set_value("一般CUE").run()
+    at.run()
+    _ok(at)
+    vals = {t.label: t.value for t in at.text_input if t.label in ("客戶名稱", "統一編號", "產品名稱")}
+    assert vals == {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345678", "產品名稱": "產品乙"}
+    at.radio(key="nav_make").set_value("組合快排").run()
+    at.run()
+    _ok(at)
+    assert at.session_state["simple_client"] == "客戶甲股份有限公司"
