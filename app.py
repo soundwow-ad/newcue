@@ -1605,6 +1605,10 @@ def main():
         use_date_segments = st.checkbox("分段執行／跳週（例：走一週停一週，未執行日留空，同一張 CUE）", value=st.session_state.use_date_segments, key="use_date_segments")
         if not use_date_segments:
             st.caption("💡 客戶要跳週、中間停播？勾上方「分段執行」，一張 CUE 就能完成，不用做兩份。")
+            # 走期超過 31 天且跨月：原本每月一個分頁，可選放同一頁（spec docs/specs/跨月同一頁.md）
+            if days_count > 31 and (start_date.year, start_date.month) != (end_date.year, end_date.month):
+                st.checkbox("📄 多月份放同一頁（各月表格上下排在同一個分頁，抬頭、備註只出現一次）",
+                            key="one_sheet_months")
         if use_date_segments:
             if not st.session_state.date_segments:
                 st.session_state.date_segments = [(start_date, end_date)]
@@ -2382,6 +2386,10 @@ def main():
             else:
                 # 單一預覽與下載（無分波段或僅一波段）
                 html_preview = generate_html_preview(rows, total_days, start_date, end_date, client_name, client_tax_id, p_str, format_type, rem, total_list_accum, grand_total, final_budget_val, prod_cost, net_terms=net_terms)
+                _one_sheet = bool(st.session_state.get("one_sheet_months")) and total_days > 31
+                if _one_sheet:
+                    import one_sheet as _os1
+                    html_preview = _os1.join_html_pages(html_preview)
                 if isinstance(html_preview, list):
                     for idx, one_html in enumerate(html_preview):
                         st.caption(f"第 {idx+1} 頁")
@@ -2389,6 +2397,9 @@ def main():
                 else:
                     st.components.v1.html(html_preview, height=700, scrolling=True)
                 xlsx_temp = generate_excel_from_scratch(format_type, start_date, end_date, client_name, client_tax_id, product_name, rows, rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
+                if _one_sheet:
+                    from utils import split_period_by_months as _spm
+                    xlsx_temp = _os1.stack_months(xlsx_temp, start_date, end_date, _spm(start_date, end_date))
                 pdf_bytes, method, err = xlsx_bytes_to_pdf_bytes(xlsx_temp)
                 if not pdf_bytes:
                     st.warning(f"PDF 生成失敗: {err}")
@@ -2414,7 +2425,8 @@ def main():
                  "budget": total_budget_input, "final": final_budget_val, "prod_cost": prod_cost_input,
                  "barter": bool(is_barter_contract)},
                 _waves, customer=st.session_state.get(ragic_ui.SS_CUSTOMER),
-                restore={k: st.session_state.get(k) for k in ("cb_hv", "hv_share", "hv_sec", "hv_days")})
+                restore={**{k: st.session_state.get(k) for k in ("cb_hv", "hv_share", "hv_sec", "hv_days")},
+                         "one_sheet_months": bool(st.session_state.get("one_sheet_months"))})
             if _gift:
                 _snap["gift"] = _gift
             # 一般CUE 讀回沿用原本 [EXT] 還原，欄位與舊上傳一致

@@ -28,6 +28,15 @@ def row_ratio(row, day_offset, days_in_month, day_ratio):
     return day_ratio
 
 
+def _idle(row, row_month):
+    """整期有排檔、但這個月一檔都沒有的列：該月分頁不顯示（Jonathan 12-17：全家廣播只排 4 月，3／5 月拿掉）。"""
+    if hm.is_health(row):
+        return False
+    def _sum(sch):
+        return sum(v for v in (sch or []) if _num(v)) if isinstance(sch, (list, tuple)) else 0
+    return _sum(row.get("schedule")) > 0 and _sum(row_month.get("schedule")) == 0
+
+
 def is_free(row):
     return any(row.get(k) for k in FREE_FLAGS)
 
@@ -45,7 +54,8 @@ def split_rows(rows, day_offset, days_in_month, day_ratio):
             if _num(r.get(k)):
                 r2[k] = int(round(r[k] * ratio))
         hm.scale(r2, ratio)
-        out.append(r2)
+        if not _idle(r, r2):
+            out.append(r2)
         rate = r.get("rate_display")
         if _num(rate):
             list_all += rate
@@ -53,6 +63,8 @@ def split_rows(rows, day_offset, days_in_month, day_ratio):
             if not is_free(r):
                 paid_all += rate
                 paid_part += rate * ratio
+    if not out:                        # 整月都沒檔次（如跳週的空檔月）：照舊全列出，表格不空白
+        out = [dict(r, schedule=r.get("schedule", [])[day_offset:day_offset + days_in_month]) for r in rows]
     list_share = list_part / list_all if list_all else day_ratio
     paid_share = paid_part / paid_all if paid_all else day_ratio
     return out, paid_share, list_share

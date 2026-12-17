@@ -839,3 +839,29 @@ def test_記住登入_網址帶記號重開免登入():
     at3.query_params["t"] = tok[:-2] + "xx"
     at3.run()
     assert "ragic_user" not in at3.session_state
+
+
+# 跨月放同一頁（spec：docs/specs/跨月同一頁.md；Jonathan 12-17）
+def test_跨月放同一頁_勾選後Excel只有一個分頁():
+    import io
+    from openpyxl import load_workbook
+    at = AppTest.from_file(HARNESS, default_timeout=600)
+    at.session_state["ragic_user"] = {"email": "a@x.com", "name": "王小明", "groups": []}
+    at.session_state["cue_mode"] = "一般CUE"
+    at.session_state["一般CUE_gate"] = "先做 CUE，客戶之後再帶入"
+    at.session_state["temp_budget"] = 200000
+    at.session_state["temp_start_date"] = date(2027, 3, 15)
+    at.session_state["temp_end_date"] = date(2027, 5, 13)
+    at.run()
+    if any("設定檔載入失敗" in e.value for e in at.error):
+        pytest.skip("讀不到 Google 試算表設定檔")
+    at.checkbox(key="one_sheet_months").check().run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    assert _rec(at)["snap"]["restore"]["one_sheet_months"] is True
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    wb = load_workbook(io.BytesIO(xlsx))
+    assert wb.sheetnames == ["3-5月"]
