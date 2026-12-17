@@ -2349,6 +2349,18 @@ def main():
 
             _gen_extra = []   # 分波段各波下載（第 5 期：存檔後在存檔區下載）
             if use_date_segments and segments and len(segments) > 1:
+                # 各波金額：照該波實際檔次分（同存檔 split_waves；原本每波都印整檔實收，業務排虹牌六波出錯 12-17）
+                # 六波放同一個 Excel（每波一個分頁），存檔／Ragic 附件也是這份（原本只存第 1 波）
+                import month_split as _ms
+                import cue_store as _cst0
+                from excel_renderer import render_excel_into as _rei
+                import openpyxl as _oxl
+                _wv_net = [sum(r["net"] for r in w["rows"]) for w in _cst0.split_waves(
+                    _cst0.scale_net(_cst0.norm_general_rows(rows), int(final_budget_val)), start_date, segments)]
+                _wv_days = [(e - s).days + 1 for s, e in segments]
+                _wv_prod = _ms.month_amounts(prod_cost or 0, [d / sum(_wv_days) for d in _wv_days])
+                _wb_all = _oxl.Workbook()
+                _wb_all.remove(_wb_all.active)
                 for i, (seg_start, seg_end) in enumerate(segments):
                     seg_rem = _get_cue_segment_rem(i, seg_end, _cue_def_s)
                     if net_terms:
@@ -2357,31 +2369,31 @@ def main():
                         seg_rem = _hm.add_remarks(seg_rem, rows)
                     if _gift_rem:
                         seg_rem = list(seg_rem) + [_gift_rem]
-                    segment_rows = _slice_rows_to_segment(rows, start_date, seg_start, seg_end)
                     seg_days = (seg_end - seg_start).days + 1
-                    html_seg = generate_html_preview(segment_rows, seg_days, seg_start, seg_end, client_name, client_tax_id, p_str, format_type, seg_rem, total_list_accum, grand_total, final_budget_val, prod_cost, net_terms=net_terms)
-                    with st.expander(f"波段 {i+1}：{seg_start} ~ {seg_end}", expanded=(i == 0)):
+                    segment_rows, _ps, _ls = _ms.split_rows(rows, (seg_start - start_date).days, seg_days,
+                                                            seg_days / sum(_wv_days))
+                    seg_budget, seg_prod = int(_wv_net[i]), int(_wv_prod[i])
+                    seg_list = int(round(total_list_accum * _ls)) if total_list_accum else total_list_accum
+                    seg_grand = seg_budget + seg_prod + _round_half_up((seg_budget + seg_prod) * 0.05)
+                    html_seg = generate_html_preview(segment_rows, seg_days, seg_start, seg_end, client_name, client_tax_id, p_str, format_type, seg_rem, seg_list, seg_grand, seg_budget, seg_prod, net_terms=net_terms)
+                    with st.expander(f"波段 {i+1}：{seg_start} ~ {seg_end}（專案價 ${seg_budget:,}）", expanded=(i == 0)):
                         if isinstance(html_seg, list):
                             for idx, one_html in enumerate(html_seg):
                                 st.caption(f"第 {idx+1} 頁")
                                 st.components.v1.html(one_html, height=500, scrolling=True)
                         else:
                             st.components.v1.html(html_seg, height=500, scrolling=True)
-                        xlsx_seg = generate_excel_from_scratch(format_type, seg_start, seg_end, client_name, client_tax_id, product_name, segment_rows, seg_rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
+                        xlsx_seg = generate_excel_from_scratch(format_type, seg_start, seg_end, client_name, client_tax_id, product_name, segment_rows, seg_rem, seg_budget, seg_prod, sales_person, seg_list, net_terms=net_terms)
+                        _rei(format_type, seg_start, seg_end, client_name, client_tax_id, product_name, segment_rows, seg_rem, seg_budget, seg_prod, sales_person, seg_list, wb=_wb_all, sheet_prefix=f"波段{i+1}", net_terms=net_terms)
                         pdf_seg, _, _ = xlsx_bytes_to_pdf_bytes(xlsx_seg)
                         _gen_extra.append((f"⬇️ 波段{i+1} Excel", _cue_fn(segment_rows, "xlsx", f"波段{i+1}"), xlsx_seg, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                         if pdf_seg:
                             _gen_extra.append((f"⬇️ 波段{i+1} PDF", _cue_fn(segment_rows, "pdf", f"波段{i+1}"), pdf_seg, "application/pdf"))
-                seg0_start, seg0_end = segments[0][0], segments[0][1]
-                _seg0_rem = _get_cue_segment_rem(0, seg0_end, _cue_def_s)
-                if net_terms:
-                    _seg0_rem = apply_cash_discount(_seg0_rem, net_terms[1])
-                if hv_cfg:
-                    _seg0_rem = _hm.add_remarks(_seg0_rem, rows)
-                if _gift_rem:
-                    _seg0_rem = list(_seg0_rem) + [_gift_rem]
-                _seg0_rows = _slice_rows_to_segment(rows, start_date, seg0_start, seg0_end)
-                _xlsx_ragic = generate_excel_from_scratch(format_type, seg0_start, seg0_end, client_name, client_tax_id, product_name, _seg0_rows, _seg0_rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
+                st.caption(f"各波專案價合計 ${sum(int(x) for x in _wv_net):,}（＝總專案價）。存檔後下載的 Excel／PDF 是全部 {len(segments)} 波放同一個檔案（每波一個分頁）；上方也可單獨下載各波。")
+                import io as _io
+                _buf = _io.BytesIO()
+                _wb_all.save(_buf)
+                _xlsx_ragic = _buf.getvalue()
                 _pdf_ragic, _, _ = xlsx_bytes_to_pdf_bytes(_xlsx_ragic)
             else:
                 # 單一預覽與下載（無分波段或僅一波段）

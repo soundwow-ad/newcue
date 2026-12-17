@@ -865,3 +865,33 @@ def test_跨月放同一頁_勾選後Excel只有一個分頁():
                 if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
     wb = load_workbook(io.BytesIO(xlsx))
     assert wb.sheetnames == ["3-5月"]
+
+
+# 分段執行多波：各波專案價照該波檔次分（原本每波都印整檔實收，虹牌六波 12-17），全部波段放同一個 Excel
+def test_分段執行各波實收分開且放同一個檔案():
+    import io
+    from openpyxl import load_workbook
+    at = AppTest.from_file(HARNESS, default_timeout=600)
+    at.session_state["ragic_user"] = {"email": "a@x.com", "name": "王小明", "groups": []}
+    at.session_state["cue_mode"] = "一般CUE"
+    at.session_state["一般CUE_gate"] = "先做 CUE，客戶之後再帶入"
+    at.session_state["temp_budget"] = 300000
+    at.session_state["temp_start_date"] = date(2027, 3, 1)
+    at.session_state["temp_end_date"] = date(2027, 3, 31)
+    at.session_state["use_date_segments"] = True
+    at.session_state["date_segments"] = [(date(2027, 3, 1), date(2027, 3, 7)), (date(2027, 3, 15), date(2027, 3, 21)),
+                                         (date(2027, 3, 25), date(2027, 3, 31))]
+    at.run()
+    if any("設定檔載入失敗" in e.value for e in at.error):
+        pytest.skip("讀不到 Google 試算表設定檔")
+    _ok(at)
+    labels = [e.label for e in at.expander if e.label.startswith("波段 ")]
+    assert len(labels) == 3
+    amts = [int(l.split("$")[1].rstrip("）").replace(",", "")) for l in labels]
+    assert sum(amts) == 300000 and all(a < 300000 for a in amts)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    assert load_workbook(io.BytesIO(xlsx)).sheetnames == ["波段1", "波段2", "波段3"]
