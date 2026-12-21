@@ -23,6 +23,7 @@ from pdf_converter import get_cloud_logo_bytes
 from utils import split_period_by_months, remark_color, cue_station, cue_location
 from simple_reach import compute_reach_from_rows
 from simple_excel import fit_overflow_fonts
+import row_net as _rn
 
 
 def _same_pkg(prev, r):
@@ -157,6 +158,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
     # first_block: 若 True 畫大標題（僅第一區塊）。skip_title: 若 True 不畫大標題（第二區塊起）。
     # ---------------------------------------------------------
     def render_dongwu_optimized(ws, start_dt, end_dt, rows, budget, prod, pkg_total=None, start_row=1, skip_footer=False, first_block=False, skip_title=False):
+        rows = _rn.apply(rows, pkg_total if pkg_total is not None else budget)   # 每列專案價＝分到的實收（row_net.py）
         if skip_title:
             base = start_row - 3
             def R(r): return base + r
@@ -383,6 +385,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
     # Sub-Engine: Shenghuo (聲活數位格式)
     # ---------------------------------------------------------
     def render_shenghuo_optimized(ws, start_dt, end_dt, rows, budget, prod, pkg_total=None):
+        rows = _rn.apply(rows, pkg_total if pkg_total is not None else budget)   # 每列專案價＝分到的實收（row_net.py）
         SIDE_DOUBLE = Side(style='double')
         eff_days = (end_dt - start_dt).days + 1
         end_c_start = 6 + eff_days
@@ -636,6 +639,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
     # Sub-Engine: Bolin (鉑霖格式 - 已還原舊版樣式 + 統編對齊修正)
     # ---------------------------------------------------------
     def render_bolin_optimized(ws, start_dt, end_dt, rows, budget, prod, pkg_total=None):
+        rows = _rn.apply(rows, pkg_total if pkg_total is not None else budget)   # 每列專案價＝分到的實收（row_net.py）
         SIDE_DOUBLE = Side(style='double')
         logo_bytes = get_cloud_logo_bytes()
         eff_days = (end_dt - start_dt).days + 1

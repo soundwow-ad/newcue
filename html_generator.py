@@ -37,6 +37,8 @@ def _round_half_up(value):
 
 def _render_one_month_table(rows, days_in_month, month_start, month_end, full_total_days, format_type, header_cls, budget_month, total_list_month, grand_total_month, prod_month):
     """產出單一月份的一張 CUE 表 HTML（表頭+日期欄+資料+總計+頁尾）。"""
+    import row_net as _rn
+    rows = _rn.apply(rows, budget_month)   # 每列專案價＝分到的實收（同 Excel）
     cols_def = ["Station", "Location", "Program", "Day-part", "Size", "rate<br>(Net)", "Package-cost<br>(Net)"]
     if format_type == "聲活":
         cols_def = ["頻道", "播出地區", "播出店數", "播出時間", "秒數/規格", "單價", "金額"]
@@ -156,6 +158,8 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
         return pages
 
     # 單月：維持原本單一表格
+    import row_net as _rn
+    rows = _rn.apply(rows, budget)   # 每列專案價＝分到的實收（同 Excel）
     header_cls = "bg-sh-head"
     if format_type == "東吳":
         header_cls = "bg-dw-head"
