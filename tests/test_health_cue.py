@@ -30,9 +30,10 @@ def test_remarks_and_defaults():
     rem = h.remarks(date(2026, 10, 30), "116/1月", date(2027, 2, 22))
     assert rem[0] == ("1. 請於 2026/10/30 (五) 下午1500前回簽。", "FF0000")
     assert rem[4][0] == "5. 付款兌現日期：116/2/22前兌現。" and rem[5][1] == "0000FF" and len(rem) == 7 and "不可抗力" in rem[6][0]
-    assert h.default_billing(date(2026, 12, 22)) == "116/1月"
-    assert h.default_payment(date(2026, 12, 22)) == date(2027, 1, 31)
-    assert h.default_payment(date(2026, 11, 5)) == date(2026, 12, 31)
+    assert h.default_billing(date(2026, 12, 22)) == "115/12月"     # 12-21：播畢當月，過 25 號才算下個月
+    assert h.default_billing(date(2026, 12, 26)) == "116/1月"
+    assert h.default_payment(date(2026, 12, 22)) == date(2027, 1, 22)   # 播畢後一個月
+    assert h.default_payment(date(2026, 11, 5)) == date(2026, 12, 5)
 
 
 def test_excel_values():

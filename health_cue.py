@@ -102,15 +102,16 @@ def roc_date(d):
 
 
 def default_billing(end):
-    """請款月份預設：走期結束的下一個月（參考檔 12/22 結束 → 116/1月）。"""
-    nxt = date(end.year + (end.month == 12), end.month % 12 + 1, 1)
-    return roc_month(nxt)
+    """請款月份預設：播畢當月、播畢日過 25 號算下個月（Jonathan 12-21，全模式一致，見 remark_defaults.py）。"""
+    import remark_defaults as _rd
+    y, m = _rd.billing_ym(end)
+    return roc_month(date(y, m, 1))
 
 
 def default_payment(end):
-    """付款兌現日預設：走期結束下個月的最後一天（同其他模式）。"""
-    nxt = date(end.year + (end.month == 12), end.month % 12 + 1, 1)
-    return date(nxt.year + (nxt.month == 12), nxt.month % 12 + 1, 1) - timedelta(days=1)
+    """付款兌現日預設：播畢後一個月（Jonathan 12-21，同其他模式）。"""
+    import remark_defaults as _rd
+    return _rd.payment_date(end)
 
 
 def remarks(sign_deadline, billing_month, payment_date):
@@ -396,8 +397,11 @@ def render_health_cue(sales_map, pricing=None, formats=None):
     with st.expander("📝 備註欄位設定", expanded=True):
         r1, r2, r3 = st.columns(3)
         sign = r1.date_input("回簽期限", date.today() + timedelta(days=3), key="hc_sign_deadline")
-        billing = r2.text_input("請款月份", default_billing(end), key="hc_billing_month")
-        pay = r3.date_input("付款兌現日期（預設走期結束下月最後一天）", default_payment(end), key="hc_payment_date")
+        import remark_defaults as _rd
+        _rd.follow(st.session_state, "hc_billing_month", default_billing(end))   # 跟著走期，業務改過的不動
+        _rd.follow(st.session_state, "hc_payment_date", default_payment(end))
+        billing = r2.text_input("請款月份", key="hc_billing_month")
+        pay = r3.date_input("付款兌現日期（預設播畢後一個月）", key="hc_payment_date")
         is_2008 = fmt == "2008傳媒"
         if is_2008:   # 2008 版面：AC%、※補充備註（回簽／請款／付款日仍存 Ragic，不印在 CUE 上）
             import health_2008 as h8

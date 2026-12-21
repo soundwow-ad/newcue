@@ -310,8 +310,8 @@ def _get_cue_segment_rem(i, seg_end, def_sign):
     """取得一般 CUE 第 i 波段的備註 list（從 session_state 讀取）。"""
     seg_data = st.session_state.get("cue_seg_remarks", {}).get(i, {})
     _sig = seg_data.get("sign_deadline", def_sign)
-    _bill = seg_data.get("billing_month", "2026年2月")
-    _pay = seg_data.get("payment_date", _last_day_of_month_after(seg_end))
+    _bill = seg_data.get("billing_month") or _rd.billing_month(seg_end)
+    _pay = seg_data.get("payment_date") or _rd.payment_date(seg_end)
     if isinstance(_sig, datetime):
         _sig = _sig.date() if hasattr(_sig, "date") else _sig
     if isinstance(_pay, datetime):
@@ -339,6 +339,7 @@ from config import (
 from share_rebalance import rebalance_shares
 from rebate_rules import project_negotiation_platforms
 from net_terms import pct_value, net_terms_label, apply_cash_discount
+import remark_defaults as _rd   # 請款月份／付款兌現日預設（12-21）
 from pitch import upsell_hints, benefit_summary
 from plan_compare import make_plan, add_plan, next_name, compare_rows, best_notes, MAX_PLANS
 from quote_page import build_quote_pdf, build_compare_pdf
@@ -899,21 +900,19 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
 
     st.markdown("---")
     st.subheader("📝 各波段備註（每個波段可分別設定）")
-    st.caption("以下每個波段都有獨立的「回簽／請款月份／付款兌現日」與備註全文；付款兌現日預設為**該波段結束日的下個月最後一天**。勾選「依上列日期即時更新備註」後，修改上方欄位時下方條列會即時變動；不勾選時可手動編輯或按鈕產生。")
+    st.caption("以下每個波段都有獨立的「回簽／請款月份／付款兌現日」與備註全文；付款兌現日預設為**該波段播畢後一個月**、請款月份預設播畢當月（過 25 號算下個月）。勾選「依上列日期即時更新備註」後，修改上方欄位時下方條列會即時變動；不勾選時可手動編輯或按鈕產生。")
     for i, w in enumerate(waves):
         start_d = w["start"]
         end_d = w["end"]
         # 各波預設：付款兌現日 = 波段結束日的下個月最後一天
-        _def_pay_wave = _last_day_of_month_after(end_d)
-        if "payment_date" not in w or w.get("payment_date") is None:
-            st.session_state.aq_waves[i]["payment_date"] = _def_pay_wave
+        _def_pay_wave = _rd.payment_date(end_d)
+        _rd.follow(st.session_state.aq_waves[i], "payment_date", _def_pay_wave, st.session_state, f"aq_wave_pay_{i}")
         if "sign_deadline" not in w or w.get("sign_deadline") is None:
             st.session_state.aq_waves[i]["sign_deadline"] = _def_sign
-        if "billing_month" not in w or w.get("billing_month") is None:
-            st.session_state.aq_waves[i]["billing_month"] = "2026年2月"
+        _rd.follow(st.session_state.aq_waves[i], "billing_month", _rd.billing_month(end_d), st.session_state, f"aq_wave_bill_{i}")
         w = st.session_state.aq_waves[i]
         _sig = w.get("sign_deadline", _def_sign)
-        _bill = w.get("billing_month", "2026年2月")
+        _bill = w.get("billing_month") or _rd.billing_month(end_d)
         _pay = w.get("payment_date", _def_pay_wave)
         if isinstance(_sig, datetime):
             _sig = _sig.date() if hasattr(_sig, "date") else _def_sign
@@ -921,14 +920,14 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
             _pay = _pay.date() if hasattr(_pay, "date") else _def_pay_wave
         _ta_val = w.get("remarks_text") or "\n".join(get_remarks_text(_sig, _bill, _pay))
         with st.expander(f"**波段 {i+1}**：{start_d} ~ {end_d} — 本波備註", expanded=(i == 0)):
-            st.caption("回簽及進單期限、請款月份、付款兌現日期（預設為本波結束日的下個月最後一天）；勾選「即時更新」後改欄位會即時更新下方條列。")
+            st.caption("回簽及進單期限、請款月份、付款兌現日期（請款月份預設播畢當月、過 25 號算下個月；付款兌現日預設播畢後一個月）；勾選「即時更新」後改欄位會即時更新下方條列。")
             r1, r2, r3 = st.columns(3)
             with r1:
                 _sig = st.date_input("回簽及進單期限", _sig, key=f"aq_wave_sign_{i}")
             with r2:
-                _bill = st.text_input("請款月份", _bill, key=f"aq_wave_bill_{i}", placeholder="例：2026年2月")
+                _bill = st.text_input("請款月份", _bill, key=f"aq_wave_bill_{i}", placeholder="例：2027年5月")
             with r3:
-                _pay = st.date_input("付款兌現日期（預設本波結束下月最後一天）", _pay, key=f"aq_wave_pay_{i}")
+                _pay = st.date_input("付款兌現日期（預設本波播畢後一個月）", _pay, key=f"aq_wave_pay_{i}")
             st.session_state.aq_waves[i]["sign_deadline"] = _sig
             st.session_state.aq_waves[i]["billing_month"] = _bill
             st.session_state.aq_waves[i]["payment_date"] = _pay
@@ -1003,16 +1002,16 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
         p_str = f"{'、'.join([f'{s}秒' for s in unique_secs])} {product_name}"
         _wave_default_rem = "\n".join(get_remarks_text(
             w.get("sign_deadline", _def_sign),
-            w.get("billing_month", "2026年2月"),
-            w.get("payment_date", _last_day_of_month_after(w["end"])),
+            w.get("billing_month") or _rd.billing_month(w["end"]),
+            w.get("payment_date") or _rd.payment_date(w["end"]),
         ))
         _wave_rem_raw = st.session_state.get(f"aq_wave_remarks_{i}") or w.get("remarks_text") or _wave_default_rem
         _wave_rem = [line.strip() for line in (_wave_rem_raw or "").strip().split("\n") if line.strip()]
         if not _wave_rem:
             _wave_rem = get_remarks_text(
                 w.get("sign_deadline", _def_sign),
-                w.get("billing_month", "2026年2月"),
-                w.get("payment_date", _last_day_of_month_after(w["end"])),
+                w.get("billing_month") or _rd.billing_month(w["end"]),
+                w.get("payment_date") or _rd.payment_date(w["end"]),
             )
         with st.expander(f"波段 {i+1} 預覽：{start_d} ~ {end_d}", expanded=False):
             html_preview = generate_html_preview(rows, total_days_wave, start_d, end_d, client_name, client_tax_id, p_str, format_type, _wave_rem, total_list_wave, budget_wave + _round_half_up(budget_wave * 0.05), budget_wave, 0)
@@ -1026,7 +1025,7 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
         pdf_bytes, _, _ = xlsx_bytes_to_pdf_bytes(xlsx_bytes)
         import cue_store as _cst
         _aq_out.append({"label": f"波段{i+1}", "start": start_d, "end": end_d,
-                        "payment_date": w.get("payment_date") or _last_day_of_month_after(w["end"]),
+                        "payment_date": w.get("payment_date") or _rd.payment_date(w["end"]),
                         "rows": _cst.scale_net(_cst.norm_general_rows(rows), budget_wave),
                         "xlsx": (f"Cue_{safe_filename(client_name)}_波段{i+1}_{start_d}_{end_d}.xlsx", xlsx_bytes),
                         "pdf": (f"Cue_{safe_filename(client_name)}_波段{i+1}_{start_d}_{end_d}.pdf", pdf_bytes)})
@@ -1107,8 +1106,8 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
     with st.expander("📝 備註欄位設定", expanded=False):
         rc1, rc2, rc3 = st.columns(3)
         sign_deadline = rc1.date_input("回簽及進單期限", _def_sign, key="fp_sign_deadline")
-        billing_month = rc2.text_input("請款月份", f"{p['end'].year}年{p['end'].month}月", key="fp_billing_month")
-        payment_date = rc3.date_input("付款兌現日期（預設走期結束下月最後一天）", _last_day_of_month_after(p["end"]), key="fp_payment_date")
+        billing_month = rc2.text_input("請款月份", _rd.billing_month(p["end"]), key="fp_billing_month")
+        payment_date = rc3.date_input("付款兌現日期（預設播畢後一個月）", _rd.payment_date(p["end"]), key="fp_payment_date")
         rem = get_remarks_text(sign_deadline, billing_month, payment_date, project_remark=p["remark"])
         st.text("\n".join(rem))
 
@@ -1655,20 +1654,20 @@ def main():
         _cue_def_sign = datetime.now() + timedelta(days=3)
         if isinstance(_cue_def_sign, datetime):
             _cue_def_sign = _cue_def_sign.date()
-        _cue_def_pay = _last_day_of_month_after(end_date)
+        _cue_def_pay = _rd.payment_date(end_date)
 
         # 有分波段（2 個以上）時只顯示「各波段備註」，隱藏「備註欄位設定」；取消分波段或僅一波段時才顯示「備註欄位設定」
         if not (use_date_segments and segments and len(segments) > 1):
             st.session_state.setdefault("cue_sign_deadline", _cue_def_sign)
-            st.session_state.setdefault("cue_billing_month", "2026年2月")
-            st.session_state.setdefault("cue_payment_date", _cue_def_pay)
+            _rd.follow(st.session_state, "cue_billing_month", _rd.billing_month(end_date))   # 跟著走期結束日，業務改過的不動
+            _rd.follow(st.session_state, "cue_payment_date", _cue_def_pay)
             st.session_state.setdefault("cue_live_update_remarks", True)
             with st.expander("📝 備註欄位設定", expanded=False):
-                st.caption("回簽／請款月份／付款兌現日（付款兌現日預設為走期結束日的下個月最後一天）；勾選「即時更新」後修改欄位時下方備註條列會動態改變。")
+                st.caption("回簽／請款月份／付款兌現日（請款月份預設播畢當月、播畢日過 25 號算下個月；付款兌現日預設播畢後一個月）；勾選「即時更新」後修改欄位時下方備註條列會動態改變。")
                 rc1, rc2, rc3 = st.columns(3)
                 sign_deadline = rc1.date_input("回簽及進單期限", st.session_state.get("cue_sign_deadline", _cue_def_sign), key="cue_sign_deadline")
-                billing_month = rc2.text_input("請款月份", st.session_state.get("cue_billing_month", "2026年2月"), key="cue_billing_month", placeholder="例：2026年2月")
-                payment_date = rc3.date_input("付款兌現日期（預設走期結束下月最後一天）", st.session_state.get("cue_payment_date", _cue_def_pay), key="cue_payment_date")
+                billing_month = rc2.text_input("請款月份", st.session_state.get("cue_billing_month") or _rd.billing_month(end_date), key="cue_billing_month", placeholder="例：2027年5月")
+                payment_date = rc3.date_input("付款兌現日期（預設播畢後一個月）", st.session_state.get("cue_payment_date", _cue_def_pay), key="cue_payment_date")
                 cue_live = st.checkbox("依上列日期即時更新備註（修改欄位時下方條列會動態改變）", value=st.session_state.get("cue_live_update_remarks", True), key="cue_live_update_remarks")
                 if cue_live:
                     _gen_rem = "\n".join(get_remarks_text(sign_deadline, billing_month, payment_date))
@@ -1681,18 +1680,18 @@ def main():
 
         if use_date_segments and segments and len(segments) > 1:
             st.markdown("#### 📝 各波段備註（有分波段時可分別設定）")
-            st.caption("每個波段可設定獨立的回簽／請款月份／付款兌現日與備註；付款兌現日預設為**該波段結束日的下個月最後一天**。")
+            st.caption("每個波段可設定獨立的回簽／請款月份／付款兌現日與備註；付款兌現日預設為**該波段播畢後一個月**、請款月份預設播畢當月（過 25 號算下個月）。")
             if "cue_seg_remarks" not in st.session_state:
                 st.session_state.cue_seg_remarks = {}
             for i, (seg_start, seg_end) in enumerate(segments):
-                _def_pay_seg = _last_day_of_month_after(seg_end)
+                _def_pay_seg = _rd.payment_date(seg_end)
                 st.session_state.cue_seg_remarks.setdefault(i, {}).setdefault("sign_deadline", _cue_def_sign)
-                st.session_state.cue_seg_remarks.setdefault(i, {}).setdefault("billing_month", "2026年2月")
-                st.session_state.cue_seg_remarks.setdefault(i, {}).setdefault("payment_date", _def_pay_seg)
+                _rd.follow(st.session_state.cue_seg_remarks[i], "billing_month", _rd.billing_month(seg_end), st.session_state, f"cue_seg_bill_{i}")
+                _rd.follow(st.session_state.cue_seg_remarks[i], "payment_date", _def_pay_seg, st.session_state, f"cue_seg_pay_{i}")
                 st.session_state.cue_seg_remarks.setdefault(i, {}).setdefault("live_update_remarks", True)
                 seg_data = st.session_state.cue_seg_remarks[i]
                 _s = seg_data.get("sign_deadline", _cue_def_sign)
-                _b = seg_data.get("billing_month", "2026年2月")
+                _b = seg_data.get("billing_month") or _rd.billing_month(seg_end)
                 _p = seg_data.get("payment_date", _def_pay_seg)
                 if isinstance(_s, datetime):
                     _s = _s.date() if hasattr(_s, "date") else _s
@@ -1703,9 +1702,9 @@ def main():
                     with r1:
                         _s = st.date_input("回簽及進單期限", _s, key=f"cue_seg_sign_{i}")
                     with r2:
-                        _b = st.text_input("請款月份", _b, key=f"cue_seg_bill_{i}", placeholder="例：2026年2月")
+                        _b = st.text_input("請款月份", _b, key=f"cue_seg_bill_{i}", placeholder="例：2027年5月")
                     with r3:
-                        _p = st.date_input("付款兌現日期（預設本波結束下月最後一天）", _p, key=f"cue_seg_pay_{i}")
+                        _p = st.date_input("付款兌現日期（預設本波播畢後一個月）", _p, key=f"cue_seg_pay_{i}")
                     st.session_state.cue_seg_remarks[i]["sign_deadline"] = _s
                     st.session_state.cue_seg_remarks[i]["billing_month"] = _b
                     st.session_state.cue_seg_remarks[i]["payment_date"] = _p
@@ -2305,8 +2304,8 @@ def main():
             p_str = f"{'、'.join([f'{s}秒' for s in sorted(list(set(r['seconds'] for r in rows)))])} {product_name}"
             _cue_live = st.session_state.get("cue_live_update_remarks", True)
             _sig = st.session_state.get("cue_sign_deadline", datetime.now().date())
-            _bill = st.session_state.get("cue_billing_month", "2026年2月")
-            _pay = st.session_state.get("cue_payment_date", _last_day_of_month_after(end_date))
+            _bill = st.session_state.get("cue_billing_month") or _rd.billing_month(end_date)
+            _pay = st.session_state.get("cue_payment_date") or _rd.payment_date(end_date)
             if isinstance(_sig, datetime):
                 _sig = _sig.date() if hasattr(_sig, "date") else _sig
             if isinstance(_pay, datetime):

@@ -310,11 +310,13 @@ def render_simple_cue(store_counts_num=None, pricing_db=None, sec_factors=None,
             party_b = party_b_tax = ""
             pcol[1].caption(f"乙方：依{fmt}格式自動帶入")
 
-        default_pay = f"{start.year - 1911}.XX.XX"
         e1, e2, e3 = st.columns(3)
         sign_deadline = e1.date_input("回簽截止日 *", _ov.get("sign") or sign, format="YYYY-MM-DD")
-        billing = e1.text_input("請款月份 *", _ov.get("billing") or f"{end.year - 1911}年{end.month}月")
-        st.session_state.setdefault("simple_payment", _ov.get("payment", default_pay))
+        import remark_defaults as _rd   # 12-21：請款月份播畢當月（過 25 號算下個月）、付款兌現日播畢後一個月
+        billing = e1.text_input("請款月份 *", _ov.get("billing") or _rd.billing_month(end, "roc"))
+        if _ov.get("payment"):
+            st.session_state.setdefault("simple_payment", _ov["payment"])
+        _rd.follow(st.session_state, "simple_payment", _rd.roc_dot(_rd.payment_date(end)))
         payment_date = e1.text_input("付款兌現日期 *（民國，如 115.11.30）", key="simple_payment")
         product = e2.text_input("產品名稱", key="simple_product")
         sales_options = list(sales_map.keys()) if sales_map else []
