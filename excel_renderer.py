@@ -25,6 +25,7 @@ from simple_reach import compute_reach_from_rows
 from simple_excel import fit_overflow_fonts
 import row_net as _rn
 import cart_media as _cm   # 萬家福手推車（12-22）
+import period_split as _psp   # 跨月拆表：日曆月／起日滿月（12-22）
 
 
 def _same_pkg(prev, r):
@@ -991,7 +992,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.fitToPage = True
 
-    month_ranges = split_period_by_months(start_dt, end_dt)
+    month_ranges = _psp.ranges(start_dt, end_dt)
     total_days = (end_dt - start_dt).days + 1
 
     # 走期 31 天內（含跨月）不拆表，一張表呈現；超過 31 天且跨月才拆成多頁／多工作表
@@ -1012,9 +1013,9 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             for i, (m_start, m_end) in enumerate(month_ranges):
                 rows_month, budget_month, prod_month = build_rows_and_budget(m_start, m_end)
                 if i == 0:
-                    ws.title = _title(f"{m_start.month}月")
+                    ws.title = _title(_psp.label(m_start, m_end))
                 else:
-                    ws = wb.create_sheet(title=_title(f"{m_start.month}月"))
+                    ws = wb.create_sheet(title=_title(_psp.label(m_start, m_end)))
                 ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
                 ws.page_setup.paperSize = ws.PAPERSIZE_A4
                 ws.page_setup.fitToPage = True
@@ -1024,9 +1025,9 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             for i, (m_start, m_end) in enumerate(month_ranges):
                 rows_month, budget_month, prod_month = build_rows_and_budget(m_start, m_end)
                 if i == 0:
-                    ws.title = _title(f"{m_start.month}月")
+                    ws.title = _title(_psp.label(m_start, m_end))
                 else:
-                    ws = wb.create_sheet(title=_title(f"{m_start.month}月"))
+                    ws = wb.create_sheet(title=_title(_psp.label(m_start, m_end)))
                 ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
                 ws.page_setup.paperSize = ws.PAPERSIZE_A4
                 ws.page_setup.fitToPage = True

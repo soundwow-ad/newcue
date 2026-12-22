@@ -983,3 +983,17 @@ def test_萬家福手推車搭贈與滿額贈送():
     assert any(isinstance(v, str) and "從上掛日開始起算共兩個月" in v for v in vals)
     assert not any(isinstance(v, str) and (v.startswith("0秒") or "、0秒" in v or " 0秒" in v) for v in vals)   # 手推車不算秒數
     assert 1000000 in vals                                  # 專案價合計不變（手推車不佔預算）
+
+
+# 12-22：跨月可選依走期起日每滿一個月分段（1/25～3/14 → 1/25～2/24、2/25～3/14）
+def test_依起日滿月分段():
+    at = _app("一般CUE", temp_budget=200000, temp_start_date=date(2027, 1, 25), temp_end_date=date(2027, 3, 14))
+    at.checkbox(key="roll_months").check().run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    assert _rec(at)["snap"]["restore"]["roll_months"] is True
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    assert load_workbook(io.BytesIO(xlsx)).sheetnames == ["1.25-2.24", "2.25-3.14"]

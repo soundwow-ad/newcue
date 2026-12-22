@@ -1339,6 +1339,8 @@ def _render_admin_nav():
 
 
 def main():
+    import period_split as _psp0
+    _psp0.set(False)   # 跨月拆表預設日曆月；一般CUE 勾「依起日每滿一個月」時才改（12-22）
     ragic_ui.apply_new_cue_reset()   # 🆕 開新的 CUE：在畫任何元件前清空（保留登入、主管模式）
     _init_session_state()
     try:
@@ -1664,6 +1666,8 @@ def main():
             if days_count > 31 and (start_date.year, start_date.month) != (end_date.year, end_date.month):
                 st.checkbox("📄 多月份放同一頁（各月表格上下排在同一個分頁，抬頭、備註只出現一次）",
                             key="one_sheet_months")
+                st.checkbox("📆 依走期起日每滿一個月分段（例：1/25～3/14 分成 1/25～2/24、2/25～3/14；不勾＝依日曆月）",
+                            key="roll_months")
         if use_date_segments:
             if not st.session_state.date_segments:
                 st.session_state.date_segments = [(start_date, end_date)]
@@ -2500,6 +2504,8 @@ def main():
                 _pdf_ragic, _, _ = xlsx_bytes_to_pdf_bytes(_xlsx_ragic)
             else:
                 # 單一預覽與下載（無分波段或僅一波段）
+                import period_split as _psp
+                _psp.set(bool(st.session_state.get("roll_months")) and total_days > 31)
                 html_preview = generate_html_preview(rows, total_days, start_date, end_date, client_name, client_tax_id, p_str, format_type, rem, total_list_accum, grand_total, final_budget_val, prod_cost, net_terms=net_terms)
                 _one_sheet = bool(st.session_state.get("one_sheet_months")) and total_days > 31
                 if _one_sheet:
@@ -2511,10 +2517,14 @@ def main():
                         st.components.v1.html(one_html, height=700, scrolling=True)
                 else:
                     st.components.v1.html(html_preview, height=700, scrolling=True)
-                xlsx_temp = generate_excel_from_scratch(format_type, start_date, end_date, client_name, client_tax_id, product_name, rows, rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
+                if _psp.is_rolling():   # 快取版的 key 不含拆表方式 → 起日滿月時直接算，不吃快取（12-22）
+                    from excel_renderer import render_excel_into as _rei1
+                    xlsx_temp = _rei1(format_type, start_date, end_date, client_name, client_tax_id, product_name, rows, rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
+                else:
+                    xlsx_temp = generate_excel_from_scratch(format_type, start_date, end_date, client_name, client_tax_id, product_name, rows, rem, final_budget_val, prod_cost, sales_person, total_list_accum, net_terms=net_terms)
                 if _one_sheet:
                     from utils import split_period_by_months as _spm
-                    xlsx_temp = _os1.stack_months(xlsx_temp, start_date, end_date, _spm(start_date, end_date))
+                    xlsx_temp = _os1.stack_months(xlsx_temp, start_date, end_date, _psp.ranges(start_date, end_date))
                 pdf_bytes, method, err = xlsx_bytes_to_pdf_bytes(xlsx_temp)
                 if not pdf_bytes:
                     st.warning(f"PDF 生成失敗: {err}")
@@ -2541,7 +2551,8 @@ def main():
                  "barter": bool(is_barter_contract)},
                 _waves, customer=st.session_state.get(ragic_ui.SS_CUSTOMER),
                 restore={**{k: st.session_state.get(k) for k in ("cb_hv", "hv_share", "hv_sec", "hv_days")},
-                         "one_sheet_months": bool(st.session_state.get("one_sheet_months"))})
+                         "one_sheet_months": bool(st.session_state.get("one_sheet_months")),
+                         "roll_months": bool(st.session_state.get("roll_months"))})
             if _gift:
                 _snap["gift"] = _gift
             # 一般CUE 讀回沿用原本 [EXT] 還原，欄位與舊上傳一致

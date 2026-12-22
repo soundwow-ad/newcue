@@ -123,7 +123,8 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
     format_type = base_format(format_type)   # 元朗＝聲活版面（預覽無公司抬頭）
     eff_days = days_cnt
     total_days = (end_dt - start_dt).days + 1
-    month_ranges = split_period_by_months(start_dt, end_dt)
+    import period_split as _psp   # 日曆月／起日滿月（12-22）
+    month_ranges = _psp.ranges(start_dt, end_dt)
     # 走期 31 天內（含跨月）不拆表，一張表呈現；超過 31 天且跨月才拆成多頁
     if len(month_ranges) > 1 and total_days > 31:
         # 多月：產出多個「獨立頁」HTML，每頁都有完整標題與下方備註

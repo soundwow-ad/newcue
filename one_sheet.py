@@ -109,7 +109,8 @@ def stack_months(xlsx_bytes, start_dt, end_dt, month_ranges):
     base, blay = sheets[0], lays[0]
     widest = sheets[[l["d"] for l in lays].index(D)]
 
-    new = wb.create_sheet(title=f"{month_ranges[0][0].month}-{month_ranges[-1][1].month}月")
+    import period_split as _psp
+    new = wb.create_sheet(title=_psp.whole_label(start_dt, end_dt, month_ranges))
     # 欄寬：以最長月的分頁為準（右側欄位已對齊到同一欄）
     for c in range(1, widest.max_column + 1):
         L = get_column_letter(c)
