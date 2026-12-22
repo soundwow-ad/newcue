@@ -52,7 +52,7 @@ def _slice_rows_to_segment(rows, start_date, seg_start, seg_end):
     return out
 
 
-_PLAT_PERIOD_LABEL = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "家樂福": "萬家福．樂家康"}
+_PLAT_PERIOD_LABEL = {"全家廣播": "全家廣播", "新鮮視": "新鮮視", "家樂福": "萬家福．樂家康", "全民健康視": "全民健康視"}
 
 
 def _render_platform_period_ui(medias, start_date, end_date):
@@ -126,6 +126,54 @@ def _parse_amount(raw):
         return max(0.0, float(t) * mult) if t else 0.0
     except ValueError:
         return 0.0
+
+
+def _plat_amt_key(share_key):
+    return share_key.replace("_share", "_amt")
+
+
+def _plat_share_sync(keys, total):
+    """平台預算 % ｜ 金額擇一填（12-22）：widget 建立前把另一欄換算好。以最後編輯的那種為準（plat_share_src）。"""
+    ss = st.session_state
+    if ss.get("plat_share_src") == "amt":
+        amts = {k: _parse_amount(ss.get(_plat_amt_key(k))) for k in keys}
+        tot = sum(amts.values())
+        if tot > 0:
+            for k in keys:
+                ss[k] = int(round(amts[k] / tot * 100))
+    else:
+        for k in keys:
+            v = ss.get(k) or 0
+            ss[_plat_amt_key(k)] = f"{int(round(total * v / 100)):,}" if v and total > 0 else ""
+
+
+def _plat_share(key, keys):
+    """某平台的精確預算 %：金額模式照金額比例（不受整數 % 四捨五入影響），否則用 % 欄。"""
+    ss = st.session_state
+    if ss.get("plat_share_src") == "amt":
+        tot = sum(_parse_amount(ss.get(_plat_amt_key(k))) for k in keys)
+        if tot > 0:
+            return _parse_amount(ss.get(_plat_amt_key(key))) / tot * 100
+    return ss.get(key) or 0
+
+
+def _plat_share_warn(keys, total):
+    ss = st.session_state
+    if ss.get("plat_share_src") == "amt" and keys:
+        tot = sum(_parse_amount(ss.get(_plat_amt_key(k))) for k in keys)
+        if abs(tot - total) >= 1:
+            st.warning(f"各平台金額合計 {tot:,.0f}，與總預算 {total:,.0f} 不同；會依各平台金額的比例分配。")
+    else:
+        _warn_share_total(keys)
+
+
+def _on_plat_amt_edit():
+    st.session_state["plat_share_src"] = "amt"
+
+
+def _plat_amt_input(share_key, container=st):
+    container.text_input("或填金額", key=_plat_amt_key(share_key), placeholder="如 150000 或 15萬",
+                         on_change=_on_plat_amt_edit, help="% 與金額擇一填：填金額就照金額比例分配，% 自動換算。")
 
 
 def _parse_pct(raw):
@@ -519,7 +567,8 @@ DEFAULT_STATES = {
 # 一般CUE「3. 媒體投放設定」中預設值來自 DEFAULT_STATES 的元件 key（見畫元件前的同步）
 _GENERAL_MEDIA_WIDGET_KEYS = ("cb_rad", "cb_fv", "cb_cf", "rad_nat", "rad_reg", "rad_sec", "rad_share",
                               "fv_nat", "fv_reg", "fv_sec", "fv_share", "cf_sec", "cf_share",
-                              "rad_use_region_share", "fv_use_region_share", "cb_hv", "hv_sec", "hv_share", "hv_days")
+                              "rad_use_region_share", "fv_use_region_share", "cb_hv", "hv_sec", "hv_share", "hv_days",
+                              "rad_amt", "fv_amt", "cf_amt", "hv_amt")
 
 
 def _init_session_state():
@@ -543,7 +592,7 @@ def _get_ragic_extra_state(row_groups):
               "apply_nat_rad_rebate", "rebate_nat_destination", "apply_nat_cf_rebate",
               "apply_region_rad_rebate", "rebate_region_destination",
               "bonus_rebate_pct", "cue_live_update_remarks", "rad_use_region_share", "fv_use_region_share",
-              "rad_region_src", "fv_region_src"):
+              "rad_region_src", "fv_region_src", "plat_share_src", "rad_amt", "fv_amt", "cf_amt", "hv_amt"):
         if k in ss:
             state[k] = ss[k]
     if ss.get("use_date_segments") and "date_segments" in ss and ss["date_segments"]:
@@ -1733,6 +1782,7 @@ def main():
         # Slider 連動邏輯
         def on_media_change():
             st.session_state.pop("_share_manual", None)
+            st.session_state["plat_share_src"] = "pct"   # 勾選／取消平台：回到 % 均分
             active = []
             if st.session_state.get("cb_rad"): active.append("rad_share")
             if st.session_state.get("cb_fv"): active.append("fv_share")
@@ -1749,6 +1799,7 @@ def main():
                     if st.session_state.get(cb)]
 
         def on_slider_change(changed_key):
+            st.session_state["plat_share_src"] = "pct"
             _rebalance_shares(_active_share_keys(), changed_key, "_share_manual")
 
         def on_sec_slider_change(media_prefix, changed_sec, all_secs):
@@ -1824,7 +1875,8 @@ def main():
         is_hv = col_cb4.checkbox("全民健康視", key="cb_hv", on_change=on_media_change,
                                  help="診所螢幕，以曝光次數計；和其他平台排在同一張 CUE。")
 
-        _warn_share_total(_active_share_keys())
+        _plat_share_sync(_active_share_keys(), total_budget_input)   # % ｜ 金額擇一填（12-22）
+        _plat_share_warn(_active_share_keys(), total_budget_input)
         m1, m2, m3 = st.columns(3)
         config = {}
         region_periods = {}   # 各區不同走期 {media: {區域: (開始, 結束)}}
@@ -1844,6 +1896,7 @@ def main():
                 # 修改：移除預設值參數
                 secs = st.multiselect("秒數", DURATIONS, key="rad_sec")
                 st.number_input("預算 %", 0, 100, step=1, key="rad_share", on_change=on_slider_change, args=("rad_share",))
+                _plat_amt_input("rad_share")
                 
                 sorted_secs = sorted(secs)
                 if sorted_secs:
@@ -1887,7 +1940,7 @@ def main():
                                 for k in keys_region:
                                     st.session_state[k] = ""
                             st.session_state["_rad_region_list"] = region_share_regions
-                            region_shares_rad = _region_share_inputs("rad_", region_share_regions, total_budget_input * st.session_state.rad_share / 100.0)
+                            region_shares_rad = _region_share_inputs("rad_", region_share_regions, total_budget_input * _plat_share("rad_share", _active_share_keys()) / 100.0)
                             btn_col1, btn_col2 = st.columns(2)
                             with btn_col1:
                                 if st.button("填完加重區域，均分剩餘", key="rad_auto_fill_btn", help="已填的區域保留，空欄位均分剩餘比例使加總為 100%"):
@@ -1904,7 +1957,7 @@ def main():
                         _rp = _render_region_period_ui("rad_", regs, start_date, end_date)
                         if _rp:
                             region_periods["全家廣播"] = _rp
-                    config["全家廣播"] = {"is_national": is_nat, "regions": regs, "sec_shares": sec_shares, "share": st.session_state.rad_share, "region_shares": region_shares_rad}
+                    config["全家廣播"] = {"is_national": is_nat, "regions": regs, "sec_shares": sec_shares, "share": _plat_share("rad_share", _active_share_keys()), "region_shares": region_shares_rad}
 
         if is_fv:
             with m2:
@@ -1921,6 +1974,7 @@ def main():
                 # 修改：移除預設值參數
                 secs = _fv_secs_input("fv_sec")   # 12-15：新鮮視可自填秒數（如 83 秒）
                 st.number_input("預算 %", 0, 100, step=1, key="fv_share", on_change=on_slider_change, args=("fv_share",))
+                _plat_amt_input("fv_share")
                 
                 sorted_secs = sorted(secs)
                 if sorted_secs:
@@ -1963,7 +2017,7 @@ def main():
                                 for k in keys_region_fv:
                                     st.session_state[k] = ""
                             st.session_state["_fv_region_list"] = region_share_regions_fv
-                            region_shares_fv = _region_share_inputs("fv_", region_share_regions_fv, total_budget_input * st.session_state.fv_share / 100.0)
+                            region_shares_fv = _region_share_inputs("fv_", region_share_regions_fv, total_budget_input * _plat_share("fv_share", _active_share_keys()) / 100.0)
                             btn_col1_fv, btn_col2_fv = st.columns(2)
                             with btn_col1_fv:
                                 if st.button("填完加重區域，均分剩餘", key="fv_auto_fill_btn", help="已填的區域保留，空欄位均分剩餘比例使加總為 100%"):
@@ -1980,7 +2034,7 @@ def main():
                         _rp = _render_region_period_ui("fv_", regs, start_date, end_date)
                         if _rp:
                             region_periods["新鮮視"] = _rp
-                    config["新鮮視"] = {"is_national": is_nat, "regions": regs, "sec_shares": sec_shares, "share": st.session_state.fv_share, "region_shares": region_shares_fv}
+                    config["新鮮視"] = {"is_national": is_nat, "regions": regs, "sec_shares": sec_shares, "share": _plat_share("fv_share", _active_share_keys()), "region_shares": region_shares_fv}
 
         if is_cf:
             with m3:
@@ -1988,6 +2042,7 @@ def main():
                 # 修改：移除預設值參數
                 secs = st.multiselect("秒數", DURATIONS, key="cf_sec")
                 st.number_input("預算 %", 0, 100, step=1, key="cf_share", on_change=on_slider_change, args=("cf_share",))
+                _plat_amt_input("cf_share")
                 
                 sorted_secs = sorted(secs)
                 if sorted_secs:
@@ -2013,7 +2068,7 @@ def main():
                         sec_shares[s] = st.session_state[f"cs_{s}"]
                     _warn_share_total([f"cs_{x}" for x in sorted_secs], "秒數")
                 
-                    config["家樂福"] = {"regions": ["全省"], "sec_shares": sec_shares, "share": st.session_state.cf_share}
+                    config["家樂福"] = {"regions": ["全省"], "sec_shares": sec_shares, "share": _plat_share("cf_share", _active_share_keys())}
 
         # 全民健康視（12-15）：不進 config（回饋／加贈／各平台走期都不含），算好後另加一列
         hv_cfg = None
@@ -2029,8 +2084,9 @@ def main():
             h1, h2, h3 = st.columns(3)
             h1.selectbox("秒數", _hv_secs, key="hv_sec", format_func=lambda x: f"{x}秒")
             h2.number_input("預算 %", 0, 100, step=1, key="hv_share", on_change=on_slider_change, args=("hv_share",))
+            _plat_amt_input("hv_share", h2)
             h3.radio("執行日", _hm.DAYS_OPTIONS, key="hv_days", horizontal=True)
-            _hv_net = total_budget_input * st.session_state.hv_share / 100.0
+            _hv_net = total_budget_input * _plat_share("hv_share", _active_share_keys()) / 100.0
             if _hv_net > 0:
                 _c = _hc.calc(st.session_state.hv_sec, _hv_net, _hv_pricing)
                 st.caption(f"實收 ${_c['net']:,} → 曝光 **{_c['impressions']:,}** 次、定價 ${_c['list']:,}"
@@ -2045,8 +2101,10 @@ def main():
 
         # --- 運算與輸出邏輯 ---
         if config:
-            _plat_periods = (_render_platform_period_ui(list(config), start_date, end_date)
-                             if len(config) >= 2 and not use_date_segments else {})
+            _plat_medias = list(config) + (["全民健康視"] if hv_cfg else [])   # 12-22：健康視也可以有自己的走期
+            _plat_periods = (_render_platform_period_ui(_plat_medias, start_date, end_date)
+                             if len(_plat_medias) >= 2 and not use_date_segments else {})
+            _hv_period = _plat_periods.pop("全民健康視", None)
             # 檔次依「執行天數」計算；若有分段則產出後再展開為完整日曆（未執行日填 0）
             # 交換合約：檔次依定價計算（use_list_price_for_spots=True），且不套用回饋
             rows, total_list_accum, logs = calculate_plan_data(config, total_budget_input, active_days, PRICING_DB, SEC_FACTORS, STORE_COUNTS_NUM, REGIONS_ORDER, use_list_price_for_spots=is_barter_contract)
@@ -2295,6 +2353,9 @@ def main():
             rows_core = rows   # 不含健康視：效益說明、加贈群組用
             if hv_cfg:
                 _hv_row = _hm.make_row(hv_cfg["seconds"], hv_cfg["net"], total_days, hv_cfg["days"], hv_cfg["pricing"])
+                if _hv_period:
+                    import health_period as _hp
+                    _hp.apply(_hv_row, start_date, end_date, _hv_period)
                 rows = rows + [_hv_row]
                 total_list_accum += _hv_row["rate_display"]
             prod_cost = prod_cost_input 

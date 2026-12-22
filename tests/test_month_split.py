@@ -109,3 +109,16 @@ def test_網頁預覽合成一頁():
                                   249440, 210000, 200000, 0)
     html = one_sheet.join_html_pages(pages)
     assert isinstance(html, str) and html.count("Remarks") == 1 and html.count("<table") == 3
+
+
+def test_健康視有自己的走期_跨月照走期內天數分():
+    import health_mix as hm
+    import health_period as hp
+    s, e = date(2027, 3, 15), date(2027, 5, 13)
+    hv = hp.apply(hm.make_row(15, 60000, (e - s).days + 1), s, e, (date(2027, 4, 1), date(2027, 4, 30)))
+    p = ms.plan([hv], [(s, date(2027, 3, 31)), (date(2027, 4, 1), date(2027, 4, 30)), (date(2027, 5, 1), e)], s, 60)
+    assert [m[5] > 0 for m in p] == [True, True, True]
+    assert [round(m[3], 6) for m in p] == [0, 1, 0]          # 金額全在 4 月
+    assert hp.span(p[1][2][0], 30) == (0, 30)
+    html = hm.html_cells(dict(hv, hv_mask=[0] * 5 + [1] * 3 + [0] * 2), 10)
+    assert html.startswith("<td></td>" * 5 + "<td colspan='3'")

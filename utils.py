@@ -243,7 +243,9 @@ def format_campaign_details(config):
     for media, settings in config.items():
         sec_str = ", ".join([f"{s}秒({p}%)" for s, p in settings.get("sec_shares", {}).items()])
         reg_str = "全省聯播" if settings.get("is_national") else "/".join(settings.get("regions", []))
-        info = f"【{media}】 預算佔比: {settings.get('share')}% | 秒數分配: {sec_str} | 區域: {reg_str}"
+        _sh = settings.get('share')
+        _sh = int(round(_sh)) if isinstance(_sh, float) else _sh   # 金額模式的精確比例：文字寫整數（還原 regex 只吃整數）
+        info = f"【{media}】 預算佔比: {_sh}% | 秒數分配: {sec_str} | 區域: {reg_str}"
         details.append(info)
     return "\n".join(details)
 

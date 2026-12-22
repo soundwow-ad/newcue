@@ -913,3 +913,48 @@ def test_帶入客戶後切換CUE類型_客戶欄位跟著帶():
     at.run()
     _ok(at)
     assert at.session_state["simple_client"] == "客戶甲股份有限公司"
+
+
+# 12-22：平台預算 % ｜ 金額擇一填；填金額照金額比例，% 自動換算
+def test_平台預算可填金額():
+    at = _app("一般CUE", temp_budget=300000)
+    at.checkbox(key="cb_fv").check().run()
+    _ok(at)
+    at.text_input(key="rad_amt").input("70000").run()
+    at.text_input(key="fv_amt").input("23萬").run()
+    _ok(at)
+    assert at.session_state["plat_share_src"] == "amt"
+    assert at.number_input(key="rad_share").value == 23 and at.number_input(key="fv_share").value == 77
+    assert not [w.value for w in at.warning if "合計" in w.value]
+    at.number_input(key="rad_share").set_value(50).run()     # 改 % → 回到 % 模式，金額跟著換算
+    _ok(at)
+    assert at.session_state["plat_share_src"] == "pct"
+    assert at.text_input(key="rad_amt").value == "150,000"
+
+
+# 12-22：三個平台裡健康視晚走：各平台走期列出健康視，CUE 上執行日只畫在健康視走期內
+def test_健康視可以晚走():
+    at = _app("一般CUE", temp_budget=200000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 3, 31))
+    at.checkbox(key="cb_fv").check().run()
+    at.checkbox(key="cb_hv").check().run()
+    at.checkbox(key="plat_period_on").check().run()
+    _ok(at)
+    at.date_input(key="plat_period_s_全民健康視").set_value(date(2027, 3, 16)).run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    ws = load_workbook(io.BytesIO(xlsx)).active
+    cell = next(c for row in ws.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("執行週"))
+    rng = next(m for m in ws.merged_cells.ranges if m.min_row == cell.row and m.min_col == cell.column)
+    days = {}
+    for row in ws.iter_rows(max_row=cell.row):   # 日期表頭在最上面，取第一次出現的
+        for c in row:
+            d = getattr(c.value, "day", None)   # 東吳表頭是日期，聲活／鉑霖是數字
+            d = d if d is not None else (c.value if isinstance(c.value, int) and 1 <= c.value <= 31 else None)
+            if d is not None:
+                days.setdefault(d, c.column)
+    assert rng.min_col == days[16] and rng.max_col == days[31]
+    assert _rec(at)["snap"]["restore"].get("cb_hv") is True

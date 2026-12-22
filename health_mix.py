@@ -69,7 +69,10 @@ def add_remarks(rem, rows):
 
 
 def patch_excel_row(ws, row, first_day_col, ndays, spots_col, r, font=None):
-    """Excel：每日格子合併寫執行日、檔次欄寫曝光次數。"""
+    """Excel：每日格子合併寫執行日、檔次欄寫曝光次數。健康視有自己的走期（hv_mask）時只合併走期內的格子。"""
+    import health_period as hp
+    off, ndays = hp.span(r, ndays)
+    first_day_col += off
     if ndays > 0:
         c = ws.cell(row, first_day_col)
         c.value = r.get("days_text") or ""
@@ -90,5 +93,13 @@ def patch_excel_row(ws, row, first_day_col, ndays, spots_col, r, font=None):
 def html_cells(r, ndays):
     """HTML：每日格子合併一格＋檔次格（取代原本逐日 td 與合計 td）。"""
     from utils import html_escape
-    return (f"<td colspan='{max(int(ndays), 1)}' style='text-align:center'>{html_escape(r.get('days_text') or '')}</td>"
-            f"<td style='font-weight:bold; background-color:#f0f0f0;'>{spots_text(r)}</td></tr>")
+    import health_period as hp
+    total = max(int(ndays), 1)
+    off, n = hp.span(r, int(ndays))
+    if n <= 0:
+        cells = "<td></td>" * total
+    else:
+        cells = ("<td></td>" * off
+                 + f"<td colspan='{n}' style='text-align:center'>{html_escape(r.get('days_text') or '')}</td>"
+                 + "<td></td>" * (total - off - n))
+    return cells + f"<td style='font-weight:bold; background-color:#f0f0f0;'>{spots_text(r)}</td></tr>"

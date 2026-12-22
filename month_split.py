@@ -6,6 +6,7 @@
 沒有檔次的列（或健康視列）維持照天數。
 """
 import health_mix as hm
+import health_period as hp
 
 FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus")
 
@@ -17,7 +18,7 @@ def _num(v):
 def row_ratio(row, day_offset, days_in_month, day_ratio):
     """這列在本月佔全期的比例：有排程就看檔次，否則照天數。"""
     if hm.is_health(row):
-        return day_ratio
+        return hp.ratio(row, day_offset, days_in_month, day_ratio)   # 健康視有自己的走期時照走期內天數
     sch = row.get("schedule")
     if isinstance(sch, (list, tuple)):
         vals = [v for v in sch if _num(v)]
@@ -31,7 +32,7 @@ def row_ratio(row, day_offset, days_in_month, day_ratio):
 def _idle(row, row_month):
     """整期有排檔、但這個月一檔都沒有的列：該月分頁不顯示（Jonathan 12-17：全家廣播只排 4 月，3／5 月拿掉）。"""
     if hm.is_health(row):
-        return False
+        return hp.idle(row_month)
     def _sum(sch):
         return sum(v for v in (sch or []) if _num(v)) if isinstance(sch, (list, tuple)) else 0
     return _sum(row.get("schedule")) > 0 and _sum(row_month.get("schedule")) == 0
@@ -50,6 +51,8 @@ def split_rows(rows, day_offset, days_in_month, day_ratio):
         r2 = dict(r)
         sch = r.get("schedule", [])
         r2["schedule"] = sch[day_offset:day_offset + days_in_month]
+        if isinstance(r.get("hv_mask"), (list, tuple)):
+            r2["hv_mask"] = list(r["hv_mask"][day_offset:day_offset + days_in_month])
         for k in ("rate_display", "pkg_display", "nat_pkg_display"):
             if _num(r.get(k)):
                 r2[k] = int(round(r[k] * ratio))
