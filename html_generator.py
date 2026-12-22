@@ -84,13 +84,13 @@ def _render_one_month_table(rows, days_in_month, month_start, month_end, full_to
                 val = f"${r['pkg_display']:,}" if isinstance(r['pkg_display'], (int, float)) else r['pkg_display']
                 pkg_val_str = f"<td style='text-align:center'>{val}</td>"
             if format_type == "聲活":
-                sec_txt = f"{r['seconds']}秒"
+                sec_txt = r.get('size_text') or f"{r['seconds']}秒"
                 tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{sec_txt}</td><td>{rate}</td>{pkg_val_str}"
             elif format_type == "鉑霖":
-                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}秒</td><td>{rate}</td>{pkg_val_str}"
+                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r.get('size_text') or str(r['seconds']) + '秒'}</td><td>{rate}</td>{pkg_val_str}"
             else:
-                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
-            if hm.is_health(r):   # 健康視：每日格子合併寫執行日、檔次欄寫曝光次數
+                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r.get('size_text') or r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
+            if hm.is_health(r) or r.get("is_cart"):   # 健康視／手推車：每日格子合併寫執行日、檔次欄寫曝光次數
                 tbody += hm.html_cells(r, days_in_month)
                 continue
             row_spots_sum = 0
@@ -227,15 +227,15 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
 
             # 填充列內容
             if format_type == "聲活":
-                sec_txt = f"{r['seconds']}秒"
+                sec_txt = r.get('size_text') or f"{r['seconds']}秒"
                 tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{sec_txt}</td><td>{rate}</td>{pkg_val_str}"
             elif format_type == "鉑霖":
-                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}秒</td><td>{rate}</td>{pkg_val_str}"
+                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r.get('size_text') or str(r['seconds']) + '秒'}</td><td>{rate}</td>{pkg_val_str}"
             else:
-                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
+                tbody += f"<td>{cue_station(r, _media_disp(r['media']))}</td><td>{cue_location(r)}</td><td>{r.get('program_num','')}</td><td>{r['daypart']}</td><td>{r.get('size_text') or r['seconds']}</td><td>{rate}</td>{pkg_val_str}"
 
             # 填入每日檔次（未執行日為 0 時顯示空白）
-            if hm.is_health(r):   # 健康視：每日格子合併寫執行日、檔次欄寫曝光次數
+            if hm.is_health(r) or r.get("is_cart"):   # 健康視／手推車：每日格子合併寫執行日、檔次欄寫曝光次數
                 tbody += hm.html_cells(r, eff_days)
                 continue
             row_spots_sum = 0

@@ -541,6 +541,9 @@ DEFAULT_STATES = {
     "cb_fv": False,              # 啟用新鮮視
     "cb_cf": False,              # 啟用家樂福
     "cb_hv": False,              # 啟用全民健康視（12-15，同一張 CUE；health_mix.py）
+    "cb_cart": False,            # 萬家福手推車（12-22，cart_media.py）
+    "cart_n": 1,
+    "cart_months": 2,
     "hv_share": 0,               # 健康視預算佔比
     "hv_sec": 15,
     "hv_days": "週一至週五",
@@ -568,7 +571,7 @@ DEFAULT_STATES = {
 _GENERAL_MEDIA_WIDGET_KEYS = ("cb_rad", "cb_fv", "cb_cf", "rad_nat", "rad_reg", "rad_sec", "rad_share",
                               "fv_nat", "fv_reg", "fv_sec", "fv_share", "cf_sec", "cf_share",
                               "rad_use_region_share", "fv_use_region_share", "cb_hv", "hv_sec", "hv_share", "hv_days",
-                              "rad_amt", "fv_amt", "cf_amt", "hv_amt")
+                              "rad_amt", "fv_amt", "cf_amt", "hv_amt", "cb_cart", "cart_n", "cart_months", "cart_gift")
 
 
 def _init_session_state():
@@ -602,6 +605,10 @@ def _get_ragic_extra_state(row_groups):
         if isinstance(k, str) and k.startswith("bonus_") and k not in state:
             if isinstance(v, (bool, int, float, str)) or (isinstance(v, list) and all(isinstance(x, str) for x in v)):
                 state[k] = v
+    # 萬家福手推車（12-22）
+    for k, v in list(ss.items()):
+        if isinstance(k, str) and (k == "cb_cart" or k.startswith("cart_")) and isinstance(v, (bool, int, float, str)):
+            state[k] = v
     # 備註
     for k in ("cue_sign_deadline", "cue_billing_month", "cue_payment_date", "cue_remarks_text"):
         if k in ss and ss[k] is not None:
@@ -1777,7 +1784,7 @@ def main():
         for _k in _GENERAL_MEDIA_WIDGET_KEYS:
             if _k in st.session_state:
                 st.session_state[_k] = st.session_state[_k]
-        col_cb1, col_cb2, col_cb3, col_cb4 = st.columns(4)
+        col_cb1, col_cb2, col_cb3, col_cb4, col_cb5 = st.columns(5)
         
         # Slider 連動邏輯
         def on_media_change():
@@ -1874,6 +1881,8 @@ def main():
         is_cf = col_cb3.checkbox("萬家福．樂家康", key="cb_cf", on_change=on_media_change)
         is_hv = col_cb4.checkbox("全民健康視", key="cb_hv", on_change=on_media_change,
                                  help="診所螢幕，以曝光次數計；和其他平台排在同一張 CUE。")
+        is_cart = col_cb5.checkbox("萬家福手推車", key="cb_cart",
+                                   help="與創立配合：以店為單位（100／200 台），通常搭配萬家福專案搭贈、只呈現價值。")
 
         _plat_share_sync(_active_share_keys(), total_budget_input)   # % ｜ 金額擇一填（12-22）
         _plat_share_warn(_active_share_keys(), total_budget_input)
@@ -2098,6 +2107,35 @@ def main():
             if not config:
                 st.info("這裡需要至少一個門市平台（全家廣播／新鮮視／萬家福．樂家康）。"
                         + ("只交換健康視請在上方「交換內容」選「只有全民健康視」。" if is_barter_contract else "只排健康視請用「健康視單排」。"))
+
+        # 萬家福手推車（12-22，cart_media.py）：搭贈、只呈現價值，不分預算
+        cart_cfg = None
+        if is_cart:
+            import cart_media as _cm
+            st.markdown("#### 🛒 萬家福手推車（搭贈，只呈現價值）")
+            k1, k2 = st.columns(2)
+            k1.number_input("店數", 0, 30, step=1, key="cart_n", help="一間店 100 台起；店名還沒確定可空白，CUE 上顯示 XX店，之後再補。")
+            k2.radio("執行月數（從上掛日起算）", _cm.MONTHS, key="cart_months", horizontal=True, format_func=lambda m: f"{m} 個月")
+            _cart_stores = []
+            for _i in range(int(st.session_state.get("cart_n") or 0)):
+                c1_, c2_ = st.columns([3, 1])
+                c1_.text_input(f"第 {_i + 1} 家店名", key=f"cart_store_{_i}", placeholder="可空白，之後補")
+                c2_.selectbox("台數", _cm.TIERS, key=f"cart_qty_{_i}", format_func=lambda q: f"{q} 台")
+                _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", st.session_state.get(f"cart_qty_{_i}") or 100))
+            _cf_budget = total_budget_input * _plat_share("cf_share", _active_share_keys()) / 100.0 if is_cf else 0
+            _cart_gift = []
+            if _cf_budget >= _cm.GIFT_THRESHOLD:
+                if st.checkbox(f"萬家福預算 {_cf_budget:,.0f} 已達 75 萬：送手推車 {_cm.GIFT_STORES} 家（{_cm.GIFT_STORES * 100} 台）", key="cart_gift"):
+                    for _i in range(_cm.GIFT_STORES):
+                        _cart_gift.append((st.text_input(f"贈送第 {_i + 1} 家店名", key=f"cart_gift_store_{_i}", placeholder="可空白，之後補"), 100))
+            else:
+                st.caption(f"萬家福．樂家康預算達 75 萬可送手推車 {_cm.GIFT_STORES} 家（{_cm.GIFT_STORES * 100} 台）；目前 {_cf_budget:,.0f}。")
+            if _cart_stores or _cart_gift:
+                cart_cfg = {"stores": _cart_stores, "gift": _cart_gift, "months": st.session_state.get("cart_months") or 2}
+                _cart_val = sum(_cm.price(c) for _s, c in _cart_stores + _cart_gift)
+                st.caption(f"共 {len(_cart_stores) + len(_cart_gift)} 家，價值（定價）${_cart_val:,}；專案價寫「搭贈」／「贈送」，不佔預算。")
+            else:
+                st.caption("店數填 1 以上（或勾滿額贈送）才會排進 CUE。")
 
         # --- 運算與輸出邏輯 ---
         if config:
@@ -2358,11 +2396,16 @@ def main():
                     _hp.apply(_hv_row, start_date, end_date, _hv_period)
                 rows = rows + [_hv_row]
                 total_list_accum += _hv_row["rate_display"]
+            if cart_cfg:
+                import cart_media as _cm
+                _cart_rows = _cm.make_rows(cart_cfg["stores"], cart_cfg["months"], total_days, cart_cfg["gift"])
+                rows = rows + _cart_rows
+                total_list_accum += sum(r["rate_display"] for r in _cart_rows)
             prod_cost = prod_cost_input 
             vat = _round_half_up((final_budget_val + (prod_cost or 0)) * 0.05)   # 製作費也課稅（同簡易模式、鉑霖樣張）
             grand_total = final_budget_val + (prod_cost or 0) + vat
             
-            p_str = f"{'、'.join([f'{s}秒' for s in sorted(list(set(r['seconds'] for r in rows)))])} {product_name}"
+            p_str = f"{'、'.join([f'{s}秒' for s in sorted(list(set(r['seconds'] for r in rows if not r.get('is_cart'))))])} {product_name}"
             _cue_live = st.session_state.get("cue_live_update_remarks", True)
             _sig = st.session_state.get("cue_sign_deadline", datetime.now().date())
             _bill = st.session_state.get("cue_billing_month") or _rd.billing_month(end_date)

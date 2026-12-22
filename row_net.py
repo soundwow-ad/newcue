@@ -9,7 +9,7 @@
 尾差給權重最大的那一份；各份加總＝實收。回傳新的 rows（複製），不改呼叫端的資料。
 """
 
-FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus")
+FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車搭贈
 
 
 def _num(v):

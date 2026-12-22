@@ -958,3 +958,28 @@ def test_健康視可以晚走():
                 days.setdefault(d, c.column)
     assert rng.min_col == days[16] and rng.max_col == days[31]
     assert _rec(at)["snap"]["restore"].get("cb_hv") is True
+
+
+# 12-22：萬家福手推車（與創立配合）：搭贈只呈現價值；萬家福滿 75 萬可勾送 6 家
+def test_萬家福手推車搭贈與滿額贈送():
+    at = _app("一般CUE", temp_budget=1000000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 3, 31))
+    at.checkbox(key="cb_cf").check().run()
+    at.text_input(key="rad_amt").input("250000").run()
+    at.text_input(key="cf_amt").input("75萬").run()
+    at.checkbox(key="cb_cart").check().run()
+    _ok(at)
+    at.text_input(key="cart_store_0").input("台中店").run()
+    at.checkbox(key="cart_gift").check().run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    ws = load_workbook(io.BytesIO(xlsx)).active
+    vals = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
+    assert vals.count("100台手推車") == 7 and "台中店" in vals and vals.count("XX店") == 6
+    assert vals.count("搭贈") == 1 and vals.count("贈送") == 6
+    assert any(isinstance(v, str) and "從上掛日開始起算共兩個月" in v for v in vals)
+    assert not any(isinstance(v, str) and (v.startswith("0秒") or "、0秒" in v or " 0秒" in v) for v in vals)   # 手推車不算秒數
+    assert 1000000 in vals                                  # 專案價合計不變（手推車不佔預算）

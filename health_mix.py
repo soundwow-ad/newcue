@@ -47,6 +47,8 @@ def scale(r, ratio):
 
 
 def spots_text(r):
+    if r.get("spots_text"):          # 萬家福手推車：檔次欄寫 1（cart_media.py）
+        return r["spots_text"]
     return f"{int(r.get('impressions') or 0):,}次"
 
 

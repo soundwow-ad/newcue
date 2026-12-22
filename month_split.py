@@ -8,7 +8,7 @@
 import health_mix as hm
 import health_period as hp
 
-FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus")
+FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車搭贈
 
 
 def _num(v):

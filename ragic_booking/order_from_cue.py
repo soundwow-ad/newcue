@@ -15,7 +15,7 @@ from ragic_booking import fields as rf
 
 PLATFORM_LABEL = {"全家廣播": "全家企頻", "新鮮視": "新鮮視", "家樂福": "家樂福企頻"}
 PROD_LABEL = "製作收入"
-SKIP_PLATFORMS = ("全民健康視",)   # 不送訂檔的平台列
+SKIP_PLATFORMS = ("全民健康視", "萬家福手推車")   # 不送訂檔的平台列
 # 收入子表成本欄：新建列送 0（訂檔表紅星、實際資料 0 居多），更新原訂檔時不送（營運可能已填）
 COST_ZERO = {"製作成本": "0", "配音員費用": "0", "其他成本": "0"}
 INCOME_CATEGORIES = ["商品", "公家", "交換", "統一"]
