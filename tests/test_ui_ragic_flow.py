@@ -248,10 +248,17 @@ def _apply_cue(at, prefix):
         at.run()
 
 
+def _fill_invoice(at, prefix="inv"):
+    """🧾 發票資訊：開立日＋現折開立方式（測試客戶有現折 5%）。"""
+    at.run()
+    at.radio(key=f"{prefix}_w_disc").set_value("扣現折後開").run()
+    at.date_input(key=f"{prefix}_w_date0").set_value(date(2027, 2, 12)).run()
+
+
 def _book(at, prefix):
+    _fill_invoice(at)
     _apply_cue(at, prefix)
     at.date_input(key=f"{prefix}_od_pay").set_value(date(2027, 2, 28)).run()
-    at.date_input(key=f"{prefix}_od_inv").set_value(date(2027, 2, 12)).run()   # Ragic 必填
     btn = at.button(key=f"{prefix}_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
@@ -433,8 +440,9 @@ def test_order_panel_inline_customer_and_fields():
     _ok(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "發票開立日（② 開票收款）" in btn.help                  # 12 月起 Ragic 必填
-    at.date_input(key="simple_save_od_inv").set_value(date(2027, 2, 12)).run()
+    assert btn.disabled and "發票開立日（🧾 發票資訊）" in btn.help and "現折開立方式" in btn.help
+    _fill_invoice(at)
+    at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     btn = at.button(key="simple_save_submit")
     assert not btn.disabled, btn.help                                          # 收款日期取付款兌現日 115.12.31
     btn.click().run()
@@ -521,17 +529,18 @@ def test_manage_submit_saved_record():
     at.run()
     at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
     assert at.button(key="adm_submit").disabled                              # 尚未申請 CUE號
+    inv = next(r.key for r in at.radio if str(r.key).startswith("adminv") and r.key.endswith("_w_disc")).removesuffix("_w_disc")
+    _fill_invoice(at, inv)
     at.button(key="adm_cue_apply").click().run()
-    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None, adm_od_inv=None,
-                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_disc="0", adm_od_rebate="0", adm_od_mat="",
+    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None,
+                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
                  adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, adm_cue_exist="")
     at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
-    at.date_input(key="adm_od_inv").set_value(date(2027, 2, 12)).run()
     btn = at.button(key="adm_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
-    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None, adm_od_inv=None, adm_od_ccat="",
-                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_disc="0", adm_od_rebate="0", adm_od_mat="",
+    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None, adm_od_ccat="",
+                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
                  adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False)
     _ok(at)
     rid = next(iter(at.session_state["_fake_db"]))
@@ -1063,3 +1072,30 @@ def test_一般CUE代理商版面全家只能全省():
     at.checkbox(key="rad_nat").uncheck().run()
     at.multiselect(key="rad_reg").set_value(["北區"]).run()
     assert any("只能買全省" in e.value for e in at.error)
+
+
+def test_invoice_saved_and_restored():
+    """發票資訊：改了要提醒存檔、存進快照、開別的 CUE 再開回來要還原、開新的 CUE 要清空。"""
+    at = _app("簡易模式", ragic_customer=CUSTOMER, simple_client="客戶甲")
+    at.button(key="simple_save_btn").click().run()
+    at.run()
+    assert not any("尚未存檔" in w.value for w in at.warning)
+    _fill_invoice(at)
+    assert any("尚未存檔" in w.value for w in at.warning)
+    at.button(key="simple_save_btn").click().run()
+    at.run()
+    _ok(at)
+    inv = _rec(at)["snap"]["invoice"]
+    assert inv["input"]["dates"] == ["2027-02-12"] and inv["remark"].startswith("【應開】2027/02/12 開 ")
+    assert _rec(at)["snap"]["history"][-1]["changes"] == ["發票資訊修改"]
+    at.date_input(key="inv_w_date0").set_value(date(2027, 3, 1)).run()          # 沒存就開回存檔 → 以存檔為準
+    at.button(key="mycue_open").click().run()
+    at.run()
+    _ok(at)
+    assert at.date_input(key="inv_w_date0").value == date(2027, 2, 12)
+    assert not any("尚未存檔" in w.value for w in at.warning)
+    at.session_state["cue_mode"] = "CUE 管理"                                    # 切到別頁再回來不能掉
+    at.run()
+    at.session_state["cue_mode"] = "簡易模式"
+    at.run()
+    assert at.date_input(key="inv_w_date0").value == date(2027, 2, 12)

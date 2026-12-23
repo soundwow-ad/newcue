@@ -727,11 +727,13 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     from ragic_booking import cue2
 
     st.markdown("---")
-    st.markdown("#### ☁️ 存檔到 Ragic")
     msg_key = f"{key_prefix}_saved_msg"
     rec = st.session_state.get(SS_RECORD)
     linked = rec if rec and rec.get("mode") == snap.get("mode") else None
     lsnap = (linked or {}).get("snap") or {}
+    import invoice_ui
+    invoice_ui.render(snap, base=lsnap or None)   # 寫進 snap["invoice"]，之後的異動比對、存檔、訂檔都用它
+    st.markdown("#### ☁️ 存檔到 Ragic")
     pv = lsnap.get("version", 0)
     dirty = bool(linked) and cs.has_changes(lsnap, snap)
     st.session_state["_cue_dirty"] = dirty
@@ -1297,6 +1299,8 @@ def open_record(rec, snap):
         st.error(f"無法開啟：未知的製作模式 {mode}")
         return
     clear_loaded()
+    import invoice_ui
+    invoice_ui.request_load(snap)
     restore = cs.from_jsonable(snap.get("restore") or {})
     if mode == "一般CUE":
         from ragic_api import restore_state_from_ragic
@@ -1353,7 +1357,7 @@ def _orders(snap, p, applicant):
     from ragic_booking import order_from_cue as oc
     fmt = lambda d: d.strftime("%Y/%m/%d") if d else ""   # noqa: E731
     return oc.build_orders(snap, applicant=applicant, company=p.get("公司", ""), category=p.get("類別", "商品"),
-                           收款日期=fmt(p.get("收款日期")), 發票開立日=fmt(p.get("發票開立日")),
+                           收款日期=fmt(p.get("收款日期")), 發票開立日=p.get("發票開立日") or "",
                            cue_apply=oc.current_cue(snap), **_order_extra(p))
 
 
@@ -1513,6 +1517,7 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
     if picked and not (snap.get("customer") or {}).get("編號"):
         snap["customer"] = cs.to_jsonable(picked)
     out = {"params": {}, "missing": [], "signback": None}
+    import invoice_info as ii
     title = "🧾 訂檔資料（送出即更新原訂檔）" if update else "🧾 訂檔資料（送出即申請 CUE號、建立訂檔＝成交）"
     if st.session_state.get("_cue_msg"):
         st.info(st.session_state.pop("_cue_msg"))
@@ -1522,6 +1527,12 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         st.caption("🔄 自動取自 CUE（不用填）：平台、CUE表秒數、CUE表總檔數、執行起迄、產品名稱、波段數、"
                    "收入子表（每平台＋秒數一列：檔數、實收未稅、業績年月、製作費）；通知部門／個人依平台。")
         ccat, cserv = _order_customer(snap, key_prefix, last, bind_session)
+
+        if not bind_session:   # CUE 管理直接送出：發票資訊在這裡核對／補填（編輯模式在存檔區上方）
+            import invoice_ui
+            invoice_ui.render(snap, prefix=f"adminv{(snap.get('save_no') or '')}{snap.get('version', 0)}", expander=False)
+        inv = ii.input_of(snap)
+        inv_dates = ii.order_dates(snap, inv)
 
         st.markdown("**② 開票收款**")
         c1, c2, c3, c4 = st.columns(4)
@@ -1536,11 +1547,13 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         pay = c3.date_input("收款日期" + ("（空白＝付款兌現日）" if any(pays) else ""), value=last.get("收款日期"),
                             key=f"{key_prefix}_od_pay",
                             help="填了就各波都用這天；空白則各波用 CUE 上的付款兌現日。打完日期請按 Enter 或點選日曆。")
-        inv = c4.date_input("發票開立日", value=last.get("發票開立日"), key=f"{key_prefix}_od_inv")
+        c4.caption("發票開立日（取自 🧾 發票資訊）")
+        c4.markdown("／".join(dict.fromkeys(x or "未填" for x in inv_dates)) or "未填")
         cust = snap.get("customer") or {}
         d1, d2, _sp = st.columns([1, 1, 2])
-        disc = d1.text_input("現折（小數，2% 填 0.02）", value=str(last.get("現折") or oc.pct(cust.get("現折")) or "0"),
-                             key=f"{key_prefix}_od_disc", help="訂檔必填；客戶主檔多半空白，沒有現折就是 0。")
+        disc = ii.order_disc(inv)
+        d1.caption("現折（取自 🧾 發票資訊）")
+        d1.markdown(f"{float(disc) * 100:g}%")
         rebate = d2.text_input("退佣（小數，20% 填 0.2）", value=str(last.get("退佣") or oc.pct(cust.get("退佣")) or "0"),
                                key=f"{key_prefix}_od_rebate", help="訂檔必填；預設帶客戶主檔的退佣%。")
         if not pay and any(pays):
@@ -1571,7 +1584,7 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         fmt = lambda d: d.strftime("%Y/%m/%d") if d else ""   # noqa: E731
         st.markdown("**④ 訂檔收入相關資訊**（照 CUE 預填；可改格、可加列，例如廣播、其他）")
         base = oc.build_orders(snap, applicant=u.get("name", ""), company=company, category=category,
-                               收款日期=fmt(pay), 發票開立日=fmt(inv))
+                               收款日期=fmt(pay), 發票開立日=inv_dates)
         income = _income_editor(base, key_prefix)
         stations = []
         if any(r.get("平台細項") == "廣播" for rows in income for r in rows):
@@ -1603,7 +1616,7 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         if later and need.strip():
             need = f"{need.strip()}（素材後補：{'、'.join(later)}）"
         materials = [m for m in materials if not m.get("後補")]
-        params = {"公司": company, "類別": category, "收款日期": pay, "發票開立日": inv,
+        params = {"公司": company, "類別": category, "收款日期": pay, "發票開立日": inv_dates,
                   "客戶類別": ccat, "客服": cserv, "播證名稱": cert, "需求說明": need.strip(),
                   "現折": disc.strip(), "退佣": rebate.strip(), "文案": [x for x in cw if x] or ["無"],
                   "素材走法": mat.strip(), "素材": [m["廣告篇名"] for m in materials if not m.get("後補")],
@@ -1616,7 +1629,10 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
             _ragic_preview(orders, sign or (prev_review or {}).get("signback"), materials,
                            link={"產業別": (snap.get("customer") or {}).get("產業別", "")})
         miss = oc.missing(snap, orders)
-        missing = list(dict.fromkeys(miss["CUE號申請"] + miss["訂檔"]))
+        missing = list(dict.fromkeys(miss["CUE號申請"] + miss["訂檔"] + ii.missing(snap, inv)))
+        gap = ii.order_gap(snap, orders, inv)
+        if gap:
+            st.warning("⚠️ " + gap)
         if missing:
             st.warning("送出前還缺：\n" + "\n".join(f"- {x}" for x in missing))
         else:

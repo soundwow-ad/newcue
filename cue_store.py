@@ -266,6 +266,10 @@ def diff_summary(old, new):
             if a[1] != b[1]:
                 parts.append(f"實收 {a[1]:,} → {b[1]:,}")
             msgs.append(f"{wl}{_PLAT_DISP.get(plat, plat)} {sec}秒：" + "，".join(parts))
+    import invoice_info
+    inv_changed = invoice_info.changed(old, new)
+    if inv_changed:
+        msgs.append("發票資訊修改")
     if not msgs:
         # 檔次總數相同但逐日分配不同
         if [r.get("schedule") for r in all_rows(old)] != [r.get("schedule") for r in all_rows(new)]:
