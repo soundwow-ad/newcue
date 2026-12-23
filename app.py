@@ -2125,17 +2125,12 @@ def main():
             k2.radio("執行月數（從上掛日起算）", _cm.MONTHS, key="cart_months", horizontal=True, format_func=lambda m: f"{m} 個月")
             _cart_stores = []
             for _i in range(int(st.session_state.get("cart_n") or 0)):
-                _auto = _cm.price(st.session_state.get(f"cart_qty_{_i}") or 100)   # 專案價預設＝定價；台數改了跟著改（手改過就不動）
-                if st.session_state.get(f"cart_net_{_i}") is None or st.session_state.get(f"cart_net_{_i}") == st.session_state.get(f"cart_netauto_{_i}"):
-                    st.session_state[f"cart_net_{_i}"] = _auto
-                st.session_state[f"cart_netauto_{_i}"] = _auto
                 c1_, c2_, c3_ = st.columns([3, 1, 2])
                 c1_.text_input(f"第 {_i + 1} 家店名", key=f"cart_store_{_i}", placeholder="可空白，之後補")
                 c2_.selectbox("台數", _cm.TIERS, key=f"cart_qty_{_i}", format_func=lambda q: f"{q} 台")
-                c3_.number_input("專案價（未稅）", min_value=0, step=1000, key=f"cart_net_{_i}",
-                                 help=f"預設＝定價（每 100 台 {_cm.PRICE_PER_100:,}），可改。")
-                _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", st.session_state.get(f"cart_qty_{_i}") or 100,
-                                     st.session_state.get(f"cart_net_{_i}")))
+                _q = st.session_state.get(f"cart_qty_{_i}") or 100
+                c3_.markdown(f"專案價（＝定價）  \n**${_cm.price(_q):,}**")   # 12-23 Jonathan：100 台 6 萬，定價＝實收，不給改
+                _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", _q, _cm.price(_q)))
             _cf_budget = total_budget_input * _plat_share("cf_share", _active_share_keys()) / 100.0 if is_cf else 0
             _cart_gift = []
             import cart_gift as _cg
@@ -2167,9 +2162,8 @@ def main():
             if _cart_stores or _cart_gift:
                 cart_cfg = {"stores": _cart_stores, "gift": _cart_gift, "months": st.session_state.get("cart_months") or 2,
                             "gift_months": st.session_state.get("cart_gift_months") or 3}
-                _cart_val = sum(_cm.price(c) for _s, c, _n in _cart_stores) + sum(_cm.price(c) for _s, c in _cart_gift)
                 _cart_net = sum(int(_n or 0) for _s, _c, _n in _cart_stores)
-                st.caption(f"手推車定價 ${_cart_val:,}；收費專案價 ${_cart_net:,} 另外加在總預算上"
+                st.caption(f"手推車收費 ${_cart_net:,}（定價＝實收，每 100 台 {_cm.PRICE_PER_100:,}）另外加在總預算上"
                            f"（CUE 專案價合計＝{total_budget_input:,.0f}＋{_cart_net:,}）"
                            + ("；滿額贈送寫「贈送」。" if _cart_gift else "。"))
             else:
