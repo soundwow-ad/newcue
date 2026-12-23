@@ -224,6 +224,11 @@ BOSS = {"email": "boss@x.com", "name": "營運主管 Boss", "groups": []}
 
 def _after_rerun(at, *keys, **values):
     """AppTest：按鈕觸發 st.rerun 後，舊畫面元件可能已不存在，先補值再重跑（瀏覽器無此問題）。"""
+    for kind in ("text_input", "text_area", "selectbox", "date_input", "multiselect", "checkbox", "toggle"):   # 訂檔資料區送出後換新 key
+        for w in getattr(at, kind):
+            if w.key and ("_od_" in w.key or "_chk_" in w.key or "_cue_" in w.key or "_chg_" in w.key) and w.key not in at.session_state and w.key not in values:
+                at.session_state[w.key] = {"multiselect": [], "date_input": None, "checkbox": False, "toggle": False,
+                                                "selectbox": (getattr(w, "options", None) or [""])[0]}.get(kind, "")
     for k in keys:
         if k not in at.session_state:
             at.session_state[k] = ""
@@ -257,13 +262,16 @@ def _fill_invoice(at, prefix="inv"):
 
 def _confirm(at):
     """勾選送出前核對清單。"""
+    if any(str(c.key).endswith("_chg_oldsign") for c in at.checkbox) and not at.session_state["_fake_sign"]:
+        next(c for c in at.checkbox if str(c.key).endswith("_chg_oldsign")).check().run()
     next(c for c in at.checkbox if "_chk_" in str(c.key)).check().run()
 
 
 def _book(at, prefix):
     _fill_invoice(at)
     _apply_cue(at, prefix)
-    at.date_input(key=f"{prefix}_od_pay").set_value(date(2027, 2, 28)).run()
+    pay = next(d.key for d in at.date_input if str(d.key).startswith(prefix) and str(d.key).endswith("_od_pay"))   # 送出過就換新 key
+    at.date_input(key=pay).set_value(date(2027, 2, 28)).run()
     assert at.button(key=f"{prefix}_submit").disabled      # 其他都齊了，還沒勾核對清單不能送
     _confirm(at)
     btn = at.button(key=f"{prefix}_submit")
@@ -311,7 +319,8 @@ def test_book_is_deal_then_adjust_updates_booking():
     at.button(key="simple_save_btn").click().run()
     at.run()
     assert _rec(at)["snap"]["status"] == "已訂檔－有異動未送審"
-    at.session_state["_fake_sign"] = False                                   # 沿用上次回簽檔
+    at.session_state["_fake_sign"] = False                                   # 營運加贈不用重新回簽：沿用上次的
+    at.run()
     _book(at, "simple_save")
     assert at.session_state["_fake_booking_calls"][-1] == ("update", "1160101", ["500"])
     assert _rec(at)["snap"]["status"] == "已訂檔"
@@ -540,23 +549,25 @@ def test_manage_submit_saved_record():
     at.session_state["cue_mode"] = "CUE 管理"
     at.session_state["_fake_sign"] = True
     at.run()
-    at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
+    kp = next(d.key for d in at.date_input if str(d.key).endswith("_od_pay")).removesuffix("_od_pay")
+    assert kp.startswith("adm_r")          # 每份 CUE 用自己的欄位，切換時不會沿用上一份填的
+    at.date_input(key=f"{kp}_od_pay").set_value(date(2027, 2, 28)).run()
     assert at.button(key="adm_submit").disabled                              # 尚未申請 CUE號
     inv = next(r.key for r in at.radio if str(r.key).startswith("adminv") and r.key.endswith("_w_disc")).removesuffix("_w_disc")
     _fill_invoice(at, inv)
-    at.button(key="adm_cue_apply").click().run()
-    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None,
-                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
-                 adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, adm_cue_exist="")
-    at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
+    at.button(key=f"{kp}_cue_apply").click().run()
+    _after_rerun(at, **{f"{kp}{k}": v for k, v in dict(_od_company="", _od_cat="商品", _od_pay=None,
+                 _od_cs=[], _od_cert="", _od_need="", _od_rebate="0", _od_mat="",
+                 _od_cw=["無"], _od_mat_names="", _od_preview=False, _cue_exist="").items()})
+    at.date_input(key=f"{kp}_od_pay").set_value(date(2027, 2, 28)).run()
     _confirm(at)
     chk = {c.key: True for c in at.checkbox if "_chk_" in str(c.key)}
     btn = at.button(key="adm_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
-    _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None, adm_od_ccat="",
-                 adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
-                 adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, **chk)
+    _after_rerun(at, **{f"{kp}{k}": v for k, v in dict(_od_company="", _od_cat="商品", _od_pay=None, _od_ccat="",
+                 _od_cs=[], _od_cert="", _od_need="", _od_rebate="0", _od_mat="",
+                 _od_cw=["無"], _od_mat_names="", _od_preview=False).items()}, **chk)
     _ok(at)
     rid = next(iter(at.session_state["_fake_db"]))
     import cue_store as cs

@@ -870,15 +870,12 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
                 st.error(f"送出訂檔失敗：{res.get('error')}")
                 return
             # 部分波段已建立：記進快照，修正後重送只補沒完成的（不重建、不重申請 CUE號）
-            final["booking"] = {"cue_id": res.get("cue_id") or oc_current(final), "orders": res["orders"],
-                                "partial": True, "at": datetime_now(), "by": u["name"]}
-            fail_msg = (f"⚠️ 送出訂檔未完成：{res.get('error')}。已建立的 {len(res['orders'])} 波已記錄，"
-                        "修正後再按送出只會補沒完成的波段。")
+            final["booking"] = book_record(final, res, u["name"], ok=False)
+            fail_msg = (f"⚠️ 送出訂檔未完成：{res.get('error')}。已建立的訂檔已記錄，"
+                        "修正後再按送出不會重複建立。")
         else:
-            cs.mark_booked(final, u["name"], od["params"], {"cue_id": res.get("cue_id", ""), "orders": res.get("orders", []),
-                                                            "at": datetime_now(), "by": u["name"]})
-            if res.get("invoice_apply"):
-                final["invoice_apply"] = res["invoice_apply"]
+            cs.mark_booked(final, u["name"], od["params"], book_record(final, res, u["name"], ok=True))
+            final["history"][-1]["changes"] += res.get("summary") or []
             if res.get("warning"):
                 fail_msg = (f"✅ 已送出訂檔：CUE號 {res.get('cue_id', '')}。"
                             f"⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）")
@@ -981,23 +978,89 @@ def _book(snap, od, files_d, rid=None, signback_bytes=None, serial=""):
             from ragic_booking import test_log
             for d in orders:
                 d.需求說明 = test_log.mark_need(d.需求說明)
-        if snap.get("booking"):
+        change = None
+        from ragic_booking import order_change as ch
+        if ch.active(snap):   # 已訂檔後的異動：逐波判斷直接更新或走異動申請單（spec §6）
+            res = _change(snap, orders, od, att, applicant)
+            change = res.get("changes")
+        elif snap.get("booking"):   # 第一次送到一半，補送沒完成的
             res = oc.update_booking(snap, orders, booking=snap["booking"], attachments={"all": att}, applicant=applicant)
         else:
             res = oc.submit_booking(snap, orders, applicant=applicant, attachments={"all": att}, serial=serial)
         if res.get("ok") and invoice_enabled():   # 訂檔全部完成才送發票；失敗不影響訂檔，可單獨重送
-            res["invoice_apply"] = _apply_invoices(dict(snap, booking={"orders": res.get("orders") or []}), p.get("公司") or "",
+            res["invoice_apply"] = _apply_invoices(dict(snap, booking={"orders": res.get("orders") or []},
+                                                        order_changes=change or []), p.get("公司") or "",
                                                    {"cue": att.get(rf.OrderF.訂檔CUE表), "sign": att.get(rf.OrderF.客戶回簽檔)})
     if test_mode():
         _log_test_orders(res)
     return res
 
 
+def _change(snap, orders, od, att, applicant):
+    """異動送出：先建過期波段的異動申請單，再更新其餘訂檔。單子先建，失敗時訂檔還沒動，可以整個重送。"""
+    from ragic_booking import fields as rf
+    from ragic_booking import order_change as ch
+    from ragic_booking import order_from_cue as oc
+    bk = snap["booking"]
+    keep = {"cue_id": bk.get("cue_id", ""), "orders": bk["orders"], "partial": False, "changes": snap.get("order_changes") or [], "summary": []}
+    try:
+        items = ch.plan(snap, orders)
+    except Exception as e:  # noqa: BLE001
+        return dict(keep, ok=False, error=str(e))
+    manual = {x["wave"] for x in items if x["route"] == ch.FORM} if not change_enabled() else set(od.get("manual") or ())
+    sent = ch.send_forms(snap, orders, items, applicant=applicant, manual=manual, at=datetime_now(),
+                         files={"cue": att.get(rf.OrderF.訂檔CUE表), "sign": att.get(rf.OrderF.客戶回簽檔)})
+    keep["changes"] = sent["changes"]
+    if sent["error"]:
+        return dict(keep, ok=False, error=sent["error"] + "。原訂檔都還沒更新，可以重送")
+    old_sign = {} if od.get("signback") else {rf.OrderF.客戶回簽檔}      # 沒有新回簽就不重傳舊的
+    has_new = any(x["route"] == ch.NEW for x in items)
+    files = {k: v for k, v in att.items() if has_new or k not in old_sign}
+    dropped = ch.dropped(snap, orders)
+    bk = dict(bk, orders=[o for o in bk["orders"] if int(o["wave"]) <= len(orders)]
+              + [o for o in bk.get("dropped") or [] if int(o["wave"]) <= len(orders)])
+    res = oc.update_booking(snap, orders, booking=bk, attachments={"all": files}, applicant=applicant,
+                            skip={x["wave"] for x in items if x["route"] in (ch.FORM, ch.SAME)})
+    lines = [(f"第 {x['wave']} 波 " if len(items) > 1 else "") + f"{k}：{a or '空白'} → {b or '空白'}".replace("\n", "／")
+             for x in items for k, a, b in x["diff"]]
+    return dict(res, partial=False, changes=sent["changes"], dropped=dropped, summary=lines)
+
+
+SS_SENT_N = "_od_n"     # 訂檔資料區的世代：送出訂檔、開啟另一份 CUE 就換新 key，才不會沿用上一份填的收款日、退佣、回簽檔
+
+
+def od_prefix(key_prefix):
+    n = st.session_state.get(SS_SENT_N, 0)
+    return f"{key_prefix}_g{n}" if n else key_prefix
+
+
+def book_record(final, res, user_name, *, ok):
+    """把送訂檔結果記進快照（存檔面板與 CUE 管理共用）。失敗也要記，重送才不會重建。"""
+    bk = {"cue_id": res.get("cue_id") or oc_current(final), "orders": res.get("orders") or [], "at": datetime_now(), "by": user_name}
+    if res.get("dropped"):
+        bk["dropped"] = res["dropped"]
+    if not ok and res.get("partial", True):
+        bk["partial"] = True
+    if res.get("changes"):
+        final["order_changes"] = res["changes"]
+    if ok:
+        st.session_state[SS_SENT_N] = st.session_state.get(SS_SENT_N, 0) + 1
+    if ok and res.get("invoice_apply"):
+        final["invoice_apply"] = res["invoice_apply"]
+    return bk
+
+
+def change_enabled():
+    """過了執行結束日的異動，是否由系統建立「訂檔異動申請單」（正式表單，真 Ragic 實測前預設關閉）。"""
+    return booking_enabled() and str(_secret("RAGIC_CHANGE_ENABLED", "")).strip().lower() in ("1", "true", "yes")
+
+
 def _apply_invoices(snap, company, files):
-    from ragic_booking import invoice_apply as ia
+    """建立發票申請單；已建過的（異動後）改為同步更新。"""
+    from ragic_booking import invoice_change as ic
     from ragic_booking import test_log
     try:
-        return ia.apply_all(snap, applicant=(current_user() or {}).get("name", "") or reg_owner_name(snap), files=files,
+        return ic.sync(snap, applicant=(current_user() or {}).get("name", "") or reg_owner_name(snap), files=files,
                             order_company=company, remark_mark=test_log.TEST_MARK if test_mode() else "", at=datetime_now())
     except Exception as e:  # noqa: BLE001  訂檔已建立，發票出錯不能讓整個流程中斷（會漏記訂檔）
         return {"forms": (snap.get("invoice_apply") or {}).get("forms") or [], "error": f"程式錯誤 {e}", "at": datetime_now(), "by": ""}
@@ -1025,24 +1088,26 @@ def render_invoice_apply(snap, key_prefix, saver, load_files):
     company = ((snap.get("review") or {}).get("params") or {}).get("公司") or ""
     ap = snap.get("invoice_apply") or {}
     old = ia.stale(snap, company)
-    for kind, text in ia.messages(dict(ap, error=old or ap.get("error"))):
+    import cue_store as cs
+    for kind, text in ia.messages(dict(ap, error="" if old else ap.get("error"))):
         getattr(st, kind)(text)
-    if old:
+    if old:      # 改過 CUE 還沒送異動是正常步驟，不用紅框；訂檔送完發票卻沒跟上才是錯誤
+        (st.error if cs.status_of(snap) == cs.BOOKED else st.info)(old + (f"（{ap['error']}）" if ap.get("error") else "") + "。")
+    if old and not (invoice_enabled() and cs.status_of(snap) == cs.BOOKED):   # 訂檔已更新、只剩發票沒同步成功 → 往下可重送
         return
     n = ia.pending(snap, company)
-    if not n:
+    if not n and not old:
         if not ap.get("forms"):
             st.caption("這份沒有要開的發票（金額為 0）。")
         return
     if not invoice_enabled():
         st.caption(f"系統沒有開放建立發票申請單，請到 Ragic 申請（{n} 張）。")
         return
-    import cue_store as cs
     block = ([] if write_enabled() else ["乾跑模式"]) + ([] if can_book() else [BOOK_DENIED]) + ia.missing(snap, company) \
         + (["CUE 有異動還沒更新訂檔"] if cs.status_of(snap) != cs.BOOKED else [])
     if block:
         st.caption("⚠️ 還不能送發票申請，尚缺：" + "、".join(block))
-    if not st.button(f"🧾 送出發票申請（還有 {n} 張）", key=f"{key_prefix}_inv_send", disabled=bool(block),
+    if not st.button("🧾 更新發票申請單" if old else f"🧾 送出發票申請（還有 {n} 張）", key=f"{key_prefix}_inv_send", disabled=bool(block),
                      help="只建立發票申請單，不會重建訂檔；已建好的不會重複。"):
         return
     with st.spinner("建立發票申請單中…"), tempfile.TemporaryDirectory() as td:
@@ -1247,7 +1312,12 @@ def order_confirm(snap, od, key_prefix, *, version, prev_sign="", dirty=False):
     import order_check
     rws = order_check.rows(snap, od, version=version, sender=(current_user() or {}).get("name", ""),
                            sign=getattr(od.get("signback"), "name", "") or prev_sign or "", dirty=dirty)
-    return [] if order_check.confirm(rws, key_prefix) else ["勾選「我已核對以上內容」"]
+    block = []
+    from ragic_booking import order_change as ch
+    if ch.active(snap):
+        import change_ui
+        block = change_ui.render(snap, od, key_prefix, can_form=change_enabled())
+    return block + ([] if order_check.confirm(rws, key_prefix) else ["勾選「我已核對以上內容」"])
 
 
 def _ragic_preview(orders, signback, materials, link=None):
@@ -1419,6 +1489,7 @@ def open_record(rec, snap):
         return
     clear_loaded()
     st.session_state.pop("_od_open", None)
+    st.session_state[SS_SENT_N] = st.session_state.get(SS_SENT_N, 0) + 1
     import invoice_ui
     invoice_ui.request_load(snap)
     restore = cs.from_jsonable(snap.get("restore") or {})
@@ -1631,6 +1702,7 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
     回傳 {"params", "missing", "signback"} 供「送出訂檔」使用；欄位預設帶上次送出的值。"""
     import cue_store as cs
     from datetime import date as _date
+    key_prefix = od_prefix(key_prefix)
 
     from ragic_booking import order_from_cue as oc
     last = cs.from_jsonable((prev_review or {}).get("params") or {})

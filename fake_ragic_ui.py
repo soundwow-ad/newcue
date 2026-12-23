@@ -4,8 +4,9 @@ import streamlit as st
 
 import fake_ragic as fr
 from ragic_booking import fields as rf
+from ragic_booking import order_change as ch
 
-FORMS = [("訂檔", rf.FORM_ORDER), ("發票申請單", fr.FORM_INVOICE), ("CUE號申請", rf.FORM_CUE_APPLY), ("CUE 存檔", fr.FORM_CUE), ("客戶", rf.FORM_CUSTOMER)]
+FORMS = [("訂檔", rf.FORM_ORDER), ("發票申請單", fr.FORM_INVOICE), ("訂檔異動申請單", ch.FORM_CHANGE), ("CUE號申請", rf.FORM_CUE_APPLY), ("CUE 存檔", fr.FORM_CUE), ("客戶", rf.FORM_CUSTOMER)]
 
 
 def _unlocked(u):
@@ -38,7 +39,13 @@ def _flat(form, rid):
 
 
 _SUB_NAME = {f"_subtable_{rf.OrderF.SUB_INCOME}": "收入相關資訊", f"_subtable_{rf.OrderF.SUB_MATERIAL}": "素材",
-             f"_subtable_{rf.OrderF.SUB_NEED}": "需求或狀況說明"}
+             f"_subtable_{rf.OrderF.SUB_NEED}": "需求或狀況說明",
+             f"_subtable_{ch.SUB_OLD}": "原訂檔收入", f"_subtable_{ch.SUB_NEW}": "異動後收入"}
+
+
+def _open_invoice(rid):
+    fr.STORE.forms[fr.FORM_INVOICE][rid]["發票號碼"] = f"ZZ{int(rid):08d}"
+    st.cache_data.clear()
 
 
 def render_banner():
@@ -53,7 +60,8 @@ def render_banner():
         elif form == fr.FORM_CUE:
             st.caption(f"共 {len(rids)} 筆存檔；內容請到「📁 CUE 管理」看。")
         else:
-            title = {rf.FORM_ORDER: ("訂檔單號", "CUE", "客戶"), fr.FORM_INVOICE: ("單號", "訂檔單號", "開立發票頭抬頭"), rf.FORM_CUE_APPLY: ("CUE號", "客戶名稱", "產品名稱"),
+            title = {rf.FORM_ORDER: ("訂檔單號", "CUE", "客戶"), fr.FORM_INVOICE: ("單號", "訂檔單號", "開立發票頭抬頭"),
+                     ch.FORM_CHANGE: ("單號", "訂檔單號", "客戶"), rf.FORM_CUE_APPLY: ("CUE號", "客戶名稱", "產品名稱"),
                      rf.FORM_CUSTOMER: ("客戶編號", "客戶名稱", "產品名稱")}[form]
             data = {r: _flat(form, r) for r in rids}
             rid = st.selectbox("選一筆", rids, key=f"fake_view_{form}",
@@ -63,6 +71,8 @@ def render_banner():
             for k, rows in subs.items():
                 st.caption(_SUB_NAME.get(k, k))
                 st.dataframe([{a: str(b) for a, b in r.items()} for r in rows], hide_index=True, use_container_width=True)
+            if form == fr.FORM_INVOICE and not main.get("發票號碼"):   # 用 on_click：中途 rerun 會讓下方畫面的選擇被重設
+                st.button("🧪 模擬財務開立這張發票", key="fake_open_inv", on_click=_open_invoice, args=(rid,))
         if st.button("🗑 清空測試資料（所有人的）", key="fake_reset"):
             with fr._LOCK:
                 fr.STORE.reset()

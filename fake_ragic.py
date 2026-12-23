@@ -21,6 +21,7 @@ import requests
 import config
 import fake_mode
 from ragic_booking import fields as rf
+from ragic_booking import order_change as ch
 from ragic_booking.invoice_apply import FORM_INVOICE, InvF
 from ragic_booking.test_log import FORM_TEST_LOG, LogF
 
@@ -83,9 +84,13 @@ LABELS = {
     FORM_TEST_LOG: _labels(LogF),
     FORM_INVOICE: _labels(InvF),
 }
+_CHG_SUB = {sub: {f"9{n}{i:02d}": c for i, c in enumerate(ch.SUB_COLS)} for n, sub in ((1, ch.SUB_OLD), (2, ch.SUB_NEW))}   # 真 ID 查不到，用假的
+LABELS[ch.FORM_CHANGE] = {**_labels(ch.ChgF), **{fid: n for n, fid in ch._OLD.items()}, **{fid: n + "2" for n, fid in ch._NEW.items()},
+                          **{fid: c for cols in _CHG_SUB.values() for fid, c in cols.items()}}
 _O = rf.OrderF
 _SUB_OF = {fid: sub for prefix, sub in (("收入_", _O.SUB_INCOME), ("素材_", _O.SUB_MATERIAL), ("需求_", _O.SUB_NEED))
            for name, fid in vars(_O).items() if name.startswith(prefix)}
+_SUB_OF.update({fid: sub for sub, cols in _CHG_SUB.items() for fid in cols})
 _MULTI = {_O.客服, _O.文案, _O.通知個人, _O.平台, _O.電台, _O.CUE表秒數, rf.CueApplyF.業務成交,
           rf.CustomerWriteF.客服, rf.CustomerWriteF.付款方式, rf.CustomerWriteF.業務, InvF.平台}
 
@@ -106,6 +111,9 @@ class _Store:
             rec = {ids[k]: v for k, v in c.items()}
             rec[rf.CustomerF.客戶編號] = f"T{i:05d}"
             self.put(rf.FORM_CUSTOMER, rec)
+        # 一張舊的異動申請單：程式靠既有單據對出收入子表的欄位 ID
+        self.put(ch.FORM_CHANGE, {"單號": "BC-202601-001", ch.ChgF.訂檔單號: "OD20260101001", ch.ChgF.申請日期: "2026/01/01", "Approval": "F",
+                                  **{f"_subtable_{s}": {str(next(self.sub)): {f: "0" for f in cols}} for s, cols in _CHG_SUB.items()}})
 
     def put(self, form, rec):
         rid = str(next(self.rid))
@@ -256,6 +264,7 @@ def _derive(form, rec, new):
 
 def _derive_invoice(rec):
     """發票申請單：自動單號、開始簽核；儲存後把開立日回寫到訂檔「發票開立日」（12-23 對照真單據）。"""
+    rec["發票號碼"] = ""
     rec["單號"] = _next_no(FORM_INVOICE, "單號", _now().strftime("TC-%Y%m%d-"), 3)
     rec["簽核狀態"] = "P"
     _find(rf.FORM_ORDER, _O.訂檔單號, rec[InvF.訂檔單號])["發票開立日"] = rec[InvF.發票開立日]
@@ -274,6 +283,8 @@ def _write(form, rid, data, files, js):
         rec = STORE.forms.get(form, {}).get(rid)
         if rec is None:
             return {"status": "ERROR", "code": 404, "msg": f"（假 Ragic）找不到 {form}/{rid}"}
+        if form == FORM_INVOICE and "測試鎖定" in str(rec.get(InvF.備註, "")):   # 備註寫「測試鎖定」＝簽核中不給改
+            return {"status": "ERROR", "code": 403, "msg": "（假 Ragic）簽核中已鎖定，不能修改"}
         rec.update(main)
         rec["_ts"] = time.time() * 1000
     else:
@@ -286,6 +297,8 @@ def _write(form, rid, data, files, js):
     _derive(form, rec, not rid)
     if form == FORM_INVOICE and not rid:
         _derive_invoice(rec)
+    if form == ch.FORM_CHANGE and not rid:
+        rec["單號"], rec["Approval"] = _next_no(form, "單號", _now().strftime("BC-%Y%m-"), 3), "P"
     if not rid:
         rid = STORE.put(form, rec)
     if form == rf.FORM_CUE_APPLY and not rec.get(rf.CueApplyF.Cue表模擬編號):   # 10-21 實測：回 ERROR 但紀錄已建立

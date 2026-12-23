@@ -427,7 +427,8 @@ def use_existing_cue(snap, cue_id, *, finder=None):
 
 # 更新既有訂檔時只改 CUE 帶來的欄位；勾選旗標、申請人、素材等營運端可能改過的欄位不動
 _UPDATE_FIELDS = (rf.OrderF.平台, rf.OrderF.執行開始日期, rf.OrderF.執行結束日期, rf.OrderF.CUE表秒數,
-                  rf.OrderF.CUE表總檔數, rf.OrderF.收款日期, rf.OrderF.發票開立日業務)
+                  rf.OrderF.CUE表總檔數, rf.OrderF.收款日期, rf.OrderF.發票開立日業務,
+                  rf.OrderF.現折pct, rf.OrderF.退佣, rf.OrderF.電台播證開立名稱)   # 12-23 第 6 階段：送出前畫面會列前後差異
 
 
 _COST_FIDS = {rf.OrderF.收入_製作成本, rf.OrderF.收入_配音員費用, rf.OrderF.收入_其他成本}
@@ -474,10 +475,11 @@ def update_payload(d, record, sent=()):
 
 
 def update_booking(snap, orders, *, booking, attachments=None, applicant="",
-                   reader=None, updater=None, uploader=None, submit=None, adder=None):
+                   reader=None, updater=None, uploader=None, submit=None, adder=None, skip=()):
     """已訂檔 CUE 調整後更新原訂檔（Jonathan 2026-10-14：不另開異動訂檔）。
     已有訂檔的波段：更新該筆（CUE 欄位＋收入子表）並重傳訂檔CUE表；本次有放素材則追加素材列（既有列不動）；
     新增的波段：以原 CUE號建新訂檔。
+    skip：不更新的波段（已過結束日，走異動申請單）。失敗時 orders 仍包含還沒處理到的既有訂檔，重送才不會重建。
     回傳 {ok, cue_id, orders:[{wave, rid, action}], error}。"""
     from ragic_booking import write as rw
     reader = reader or rw.read_record
@@ -492,34 +494,40 @@ def update_booking(snap, orders, *, booking, attachments=None, applicant="",
     start = _d((snap.get("waves") or [{}])[0].get("start"))
     last = ((snap.get("review") or {}).get("params") or {}).get("收入") or []
     out = []
+
+    def fail(msg):
+        done = {o["wave"] for o in out}
+        rest = [{"wave": w, "rid": r, "action": ""} for w, r in sorted(by_wave.items()) if w not in done and w <= len(orders)]
+        return {"ok": False, "cue_id": cue_id, "orders": out + rest, "error": msg}
+
     for i, d in enumerate(orders):
         d.CUE號 = cue_id
         files = {**attachments.get("all", {}), **attachments.get(i, {})}
         rid = by_wave.get(i + 1)
         sent = {r.get("平台細項") for r in (last[i] if i < len(last) else None) or []}
-        if rid:
+        if rid and i + 1 in skip:
+            out.append({"wave": i + 1, "rid": rid, "action": "未更新"})
+        elif rid:
             res = updater(rf.FORM_ORDER, rid, update_payload(d, reader(rf.FORM_ORDER, rid), sent))
             if not res.ok and "Post-workflow" in str(res.error):   # 存檔後腳本錯誤：資料已寫入（10-22 實測）
                 res.ok = True
             if not res.ok:
-                return {"ok": False, "cue_id": cue_id, "orders": out, "error": f"第 {i + 1} 波更新失敗：{res.error}"}
-            cue_file = files.get(rf.OrderF.訂檔CUE表)
-            if cue_file:
-                up = uploader(rf.FORM_ORDER, rid, rf.OrderF.訂檔CUE表, cue_file)
-                if not up.ok:
-                    return {"ok": False, "cue_id": cue_id, "orders": out,
-                            "error": f"第 {i + 1} 波訂檔CUE表上傳失敗：{up.error}"}
+                return fail(f"第 {i + 1} 波更新失敗：{res.error}")
+            for label, fid in (("訂檔CUE表", rf.OrderF.訂檔CUE表), ("客戶回簽檔", rf.OrderF.客戶回簽檔)):
+                if files.get(fid):
+                    up = uploader(rf.FORM_ORDER, rid, fid, files[fid])
+                    if not up.ok:
+                        return fail(f"第 {i + 1} 波{label}上傳失敗：{up.error}")
             if d.素材明細:
                 mfiles = {k: v for k, v in files.items() if k.startswith((rf.OrderF.素材_音檔 + "_", rf.OrderF.素材_文案 + "_"))}
                 ad = adder(rf.FORM_ORDER, rid, rf.material_rows_tuples(d.素材明細), mfiles)
                 if not ad.ok:
-                    return {"ok": False, "cue_id": cue_id, "orders": out,
-                            "error": f"第 {i + 1} 波素材上傳失敗：{ad.error}"}
+                    return fail(f"第 {i + 1} 波素材上傳失敗：{ad.error}")
             out.append({"wave": i + 1, "rid": rid, "action": "更新"})
         else:
             r = submit(d, apply_cue=False, 起走日期=start, 總波段=str(len(orders)), 申請人=applicant,
                        產品名稱=d.產品名稱, attachments=files)
             if not r.get("ok"):
-                return {"ok": False, "cue_id": cue_id, "orders": out, "error": f"第 {i + 1} 波新增失敗：{r.get('error')}"}
+                return fail(f"第 {i + 1} 波新增失敗：{r.get('error')}")
             out.append({"wave": i + 1, "rid": r.get("order_rid", ""), "action": "新增"})
     return {"ok": True, "cue_id": cue_id, "orders": out, "error": ""}

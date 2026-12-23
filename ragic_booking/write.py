@@ -216,6 +216,9 @@ def upload_file(form: str, rid: str, field_id: str, filepath: str,
         raw = resp.json()
     except ValueError:
         raw = {"_text": resp.text[:200]}
+    if isinstance(raw, dict) and str(raw.get("status") or "SUCCESS").upper() in ("ERROR", "INVALID") \
+            and "Post-workflow" not in str(raw.get("msg")):   # HTTP 200 也可能是被拒絕（例如單據已鎖定）
+        return WriteResult(ok=False, form=form, rid=str(rid), raw=raw, error=f"附件被 Ragic 拒絕：{raw.get('msg') or raw.get('status')}")
     return WriteResult(ok=True, form=form, rid=str(rid),
                        raw=raw if isinstance(raw, dict) else {})
 

@@ -128,8 +128,8 @@ def stale(snap, order_company=""):
     ap = snap.get("invoice_apply") or {}
     if not ap.get("forms") or ap.get("sig") == _sig(snap, order_company):
         return ""
-    return (f"已送出 {len(ap['forms'])} 張發票申請單後，CUE 金額或發票資訊又改過。Ragic 的申請單不會自動跟著改，"
-            "系統也不再建立新的，請到 Ragic 修改或通知財務")
+    return (f"已送出 {len(ap['forms'])} 張發票申請單後，CUE 金額或發票資訊又改過。申請單還沒跟著改，請從"
+            "「CUE 管理 → 🔁 異動回簽 CUE」送出")
 
 
 def find_existing(order_no):
@@ -247,7 +247,8 @@ def messages(res):
     for f in (res or {}).get("forms") or []:
         name = f"{f['no'] or '#' + f['rid']}" + (f"（{f['label']}）" if f["label"] else "")
         out.append(("success", f"發票申請單 {name}｜訂檔 {f['order_no']}｜開立日 {f['date']}" + (f"｜{f['note']}" if f["note"] else "")))
-        if f["diff"]:
+        out += [("warning", f"{name}：{t}") for t in f.get("todo") or []]
+        if f["diff"] and not f.get("todo"):
             out.append(("warning", f"{name} 跟發票資訊不一致，請到 Ragic 核對：" + "；".join(f["diff"])))
         if f["sign"] not in STARTED:
             out.append(("warning", f"{name} 還沒開始簽核，請到 Ragic 打開這張單按「開始簽核」：{rf.form_url(FORM_INVOICE, f['rid'])}"))

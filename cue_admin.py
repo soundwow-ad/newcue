@@ -14,7 +14,9 @@ import streamlit as st
 import cue_registry as reg
 import cue_store as cs
 import ragic_ui
+from ragic_booking import order_change as ch
 
+VIEWS = ["📁 全部存檔", "🔁 異動回簽 CUE（已訂檔的）"]
 STATUS_FILTER = ["全部", "加贈待核准", "未成交", "成交", "退回"]
 
 
@@ -121,6 +123,13 @@ def render_manage():
                     "- **訂檔**：送出就完成，不用主管審核；要看 CUE 與回簽檔，選一份後按「📎 載入附件」。")
     else:
         st.caption("這裡列出你存過的 CUE；客服與營運主管可看到所有業務的資料夾。")
+    view = st.radio("要做什麼", VIEWS, horizontal=True, key="adm_view")
+    change = view == VIEWS[1]
+    if change:
+        items = sorted((x for x in items if ch.active(x[1])), key=lambda x: cs.status_of(x[1]) != cs.BOOKED_CHANGED)   # 改過還沒送的排前面
+        st.info("1. 要改走期、檔次、金額：選一份 →「📂 開啟」改 CUE → 存檔 → 下載給客戶重新回簽。\n"
+                "2. 收到新回簽後回到這裡選那一份，上傳回簽檔，核對前後差異再送出。\n"
+                "3. 只改發票開立日、抬頭、備註：不用開啟 CUE，直接在下方改。")
     c1, c2 = st.columns([1, 2])
     flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status")
     kw = c2.text_input("搜尋（編號、客戶、產品、CUE號）", key="adm_kw").strip()
@@ -146,6 +155,10 @@ def render_manage():
             st.caption(f"v{h['v']}｜{h['at']}｜{h['by']}：" + "；".join(h.get("changes", [])))
     if snap.get("booking"):
         _files_box(rec, snap)
+        for kind, text in ch.messages(snap.get("order_changes")):
+            getattr(st, kind)(text)
+        for o in (snap["booking"] or {}).get("dropped") or []:
+            st.warning(f"CUE 已拿掉第 {o['wave']} 波，Ragic 訂檔 #{o['rid']} 還在，請到 Ragic 處理。")
         _invoice_box(rec, snap)
     ragic_ui.show_invoice_msgs("adm_inv")   # 剛送出的那份沒被選到時才會還在
     if reviewer and (snap.get("gift") or {}).get("status") == "待核准":
@@ -153,7 +166,7 @@ def render_manage():
     b1, _b2 = st.columns(2)
     if b1.button("📂 開啟（編輯／加贈）", key="adm_open", type="primary"):
         ragic_ui.open_record(rec, snap)
-    if not reg.is_deal(snap) or cs.status_of(snap) == cs.BOOKED_CHANGED:
+    if change or not reg.is_deal(snap) or cs.status_of(snap) == cs.BOOKED_CHANGED:
         _submit_box(rec, snap)
 
 
@@ -239,10 +252,12 @@ def _submit_box(rec, snap):
     """選一份存檔直接送出訂檔：補訂檔資料＋上傳回簽檔（CUE Excel 用存檔時附在 Ragic 的檔案）。"""
     from config import RAGIC_MAP
     from ragic_booking import cue2
-    st.markdown("#### 📨 送出訂檔")
+    st.markdown("#### 🔁 異動回簽 CUE" if ch.active(snap) else "#### 📨 送出訂檔")
     from config import RAGIC_FIELD_SERIAL
     url, key = ragic_ui._ragic_conn()
     legacy = cs.legacy_part(cue2.details_of(rec))
+    # 每份 CUE 用自己的欄位 key：共用 key 時，切到另一份會沿用上一份填的公司、收款日、退佣、回簽檔
+    kp = f"adm_r{rec['_ragicId']}"
 
     def saver(fn):   # ⓪ 申請／沿用 CUE號：改快照後只寫回 details
         new = ragic_ui.json_copy(snap)
@@ -252,16 +267,16 @@ def _submit_box(rec, snap):
             ragic_ui.all_saved.clear()
             st.cache_data.clear()
         return r
-    od = ragic_ui.render_order_preview(snap, "adm", prev_review=snap.get("review"), update=bool(snap.get("booking")),
+    od = ragic_ui.render_order_preview(snap, kp, prev_review=snap.get("review"), update=bool(snap.get("booking")),
                                        bind_session=False, cue_saver=saver, serial=str(rec.get(RAGIC_FIELD_SERIAL) or ""))
     has_sign = bool(od["signback"] or (snap.get("review") or {}).get("signback"))
     block = ([] if ragic_ui.write_enabled() else ["乾跑模式"]) \
         + ([] if ragic_ui.booking_enabled() else ["訂檔寫入未開放（RAGIC_BOOKING_ENABLED）"]) \
         + ([] if ragic_ui.can_book() else [ragic_ui.BOOK_DENIED]) + od["missing"] + ([] if has_sign else ["客戶回簽檔"])
     if not block:
-        block = ragic_ui.order_confirm(snap, od, "adm", version=f"v{snap.get('version', '')}",
+        block = ragic_ui.order_confirm(snap, od, kp, version=f"v{snap.get('version', '')}",
                                        prev_sign=(snap.get("review") or {}).get("signback", ""))
-    label = "📨 送出更新訂檔" if snap.get("booking") else "📨 送出訂檔（成交）"
+    label = "📨 送出異動" if ch.active(snap) else "📨 補送訂檔" if snap.get("booking") else "📨 送出訂檔（成交）"
     if not st.button(label, key="adm_submit", disabled=bool(block),
                      help=("尚缺：" + "、".join(block)) if block else "以 ⓪ 的 CUE號 建立各波訂檔，算成交。"):
         return
@@ -277,16 +292,12 @@ def _submit_box(rec, snap):
     res = ragic_ui._book(final, od, files_d, rid=rec["_ragicId"])
     if not res.get("ok"):
         if res.get("orders"):   # 部分波段已建立：記下，重送只補沒完成的
-            final["booking"] = {"cue_id": res.get("cue_id") or ragic_ui.oc_current(final), "orders": res["orders"],
-                                "partial": True, "at": ragic_ui.datetime_now(), "by": u.get("name", "")}
-            saver(lambda s: s.__setitem__("booking", final["booking"]))
-        st.error(f"送出訂檔失敗：{res.get('error')}" + ("（已建立的波段已記錄，重送只補沒完成的）" if res.get("orders") else ""))
+            final["booking"] = ragic_ui.book_record(final, res, u.get("name", ""), ok=False)
+            saver(lambda s: s.update({k: final[k] for k in ("booking", "order_changes") if k in final}))
+        st.error(f"送出訂檔失敗：{res.get('error')}" + ("（已建立的已記錄，重送不會重複建立）" if res.get("orders") else ""))
         return
-    cs.mark_booked(final, u.get("name", ""), od["params"], {"cue_id": res.get("cue_id", ""),
-                                                             "orders": res.get("orders", []),
-                                                             "at": ragic_ui.datetime_now(), "by": u.get("name", "")})
-    if res.get("invoice_apply"):
-        final["invoice_apply"] = res["invoice_apply"]
+    cs.mark_booked(final, u.get("name", ""), od["params"], ragic_ui.book_record(final, res, u.get("name", ""), ok=True))
+    final["history"][-1]["changes"] += res.get("summary") or []
     up = {}
     if od["signback"]:
         final["review"]["signback"] = od["signback"].name
@@ -296,7 +307,7 @@ def _submit_box(rec, snap):
         st.error(f"訂檔已建立（CUE號 {final['booking'].get('cue_id')}），但回寫存檔失敗：{sres.error}，請通知系統管理員。")
         return
     ragic_ui.all_saved.clear()
-    st.session_state["adm_msg"] = (f"✅ {reg.display_no(final)} 已送出訂檔：CUE號 {final['booking'].get('cue_id')}"
+    st.session_state["adm_msg"] = (f"✅ {reg.display_no(final)} 已送出{'異動' if ch.active(snap) else '訂檔'}：CUE號 {final['booking'].get('cue_id')}"
                                    + (f"。⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）" if res.get("warning") else ""))
     if final.get("invoice_apply"):
         st.session_state["adm_inv"] = dict(final["invoice_apply"], rid=rec["_ragicId"])
