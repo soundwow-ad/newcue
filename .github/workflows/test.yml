@@ -7,5 +7,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r requirements.txt
-      - run: pytest -q
+      # pytest 只有測試要用，不放進 requirements.txt（那份是正式站的套件清單）
+      - run: pip install -r requirements.txt pytest==9.2.0
+      - run: python -m pytest -q
