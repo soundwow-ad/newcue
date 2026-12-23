@@ -1536,7 +1536,7 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         pay = c3.date_input("收款日期" + ("（空白＝付款兌現日）" if any(pays) else ""), value=last.get("收款日期"),
                             key=f"{key_prefix}_od_pay",
                             help="填了就各波都用這天；空白則各波用 CUE 上的付款兌現日。打完日期請按 Enter 或點選日曆。")
-        inv = c4.date_input("發票開立日（選填）", value=last.get("發票開立日"), key=f"{key_prefix}_od_inv")
+        inv = c4.date_input("發票開立日", value=last.get("發票開立日"), key=f"{key_prefix}_od_inv")
         cust = snap.get("customer") or {}
         d1, d2, _sp = st.columns([1, 1, 2])
         disc = d1.text_input("現折（小數，2% 填 0.02）", value=str(last.get("現折") or oc.pct(cust.get("現折")) or "0"),

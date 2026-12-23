@@ -195,6 +195,7 @@ def _missing(form, rec):
                                              "CUE表秒數", "CUE表總檔數", "電台播證開立名稱", "收款日期", "退佣", "客服", "客戶",
                                              "業務主管", "訂檔CUE表", "客戶回簽檔")}
         need["現折%"], need["業務(開發客戶)"] = _O.現折pct, _O.業務開發客戶
+        need["發票開立日(業務)"] = _O.發票開立日業務
     elif form == rf.FORM_CUSTOMER:
         C = rf.CustomerWriteF
         need = {n: getattr(C, n) for n, _h in rf.REQUIRED_CUSTOMER_HARD}
@@ -235,11 +236,13 @@ def _derive(form, rec, new):
             rec[_O.總波段] = total
             rec[_O.CUE] = no if total == "1" else f"{no}-{total}-{wave}"
         rec[_O.修改日期] = stamp
-        cut = _f(rec.get(_O.現折pct)) + _f(rec.get(_O.退佣))
-        rec[_O.退佣加現折pct] = f"{cut:g}"
+        disc, comm = _f(rec.get(_O.現折pct)), _f(rec.get(_O.退佣))
+        rec[_O.退佣加現折pct] = f"{disc + comm:g}"
+        # Ragic 訂檔畫面註明：未稅×(1-現折%)×(1-退佣%)，類別「交換」再 ×0.3；勾「換為退佣%+現折%數」才用相加
+        keep = 1 - disc - comm if str(rec.get(_O.是否換算除佣實收)) == "Yes" else (1 - disc) * (1 - comm)
         rows = list((rec.get(f"_subtable_{_O.SUB_INCOME}") or {}).values())
         for r in rows:
-            r[_O.收入_除佣實收未稅] = _n(_f(r.get(_O.收入_實收金額未稅)) * (1 - cut))
+            r[_O.收入_除佣實收未稅] = _n(_f(r.get(_O.收入_實收金額未稅)) * keep * (0.3 if r.get(_O.收入_類別) == "交換" else 1))
         rec[_O.平台檔數總計] = _n(sum(_f(r.get(_O.收入_平台檔數)) for r in rows))
         rec[_O.實收金額總計] = _n(sum(_f(r.get(_O.收入_實收金額未稅)) for r in rows))
         rec[_O.除佣實收總計] = _n(sum(_f(r.get(_O.收入_除佣實收未稅)) for r in rows))

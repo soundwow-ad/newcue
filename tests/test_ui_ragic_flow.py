@@ -251,6 +251,7 @@ def _apply_cue(at, prefix):
 def _book(at, prefix):
     _apply_cue(at, prefix)
     at.date_input(key=f"{prefix}_od_pay").set_value(date(2027, 2, 28)).run()
+    at.date_input(key=f"{prefix}_od_inv").set_value(date(2027, 2, 12)).run()   # Ragic 必填
     btn = at.button(key=f"{prefix}_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
@@ -432,6 +433,9 @@ def test_order_panel_inline_customer_and_fields():
     _ok(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     btn = at.button(key="simple_save_submit")
+    assert btn.disabled and "發票開立日（② 開票收款）" in btn.help                  # 12 月起 Ragic 必填
+    at.date_input(key="simple_save_od_inv").set_value(date(2027, 2, 12)).run()
+    btn = at.button(key="simple_save_submit")
     assert not btn.disabled, btn.help                                          # 收款日期取付款兌現日 115.12.31
     btn.click().run()
     _after_rerun(at)
@@ -522,6 +526,7 @@ def test_manage_submit_saved_record():
                  adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_disc="0", adm_od_rebate="0", adm_od_mat="",
                  adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, adm_cue_exist="")
     at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
+    at.date_input(key="adm_od_inv").set_value(date(2027, 2, 12)).run()
     btn = at.button(key="adm_submit")
     assert not btn.disabled, btn.help
     btn.click().run()

@@ -60,7 +60,7 @@ def test_income_rows_grouped_by_platform():
 
 def test_payloads_and_missing():
     snap = _snap()
-    orders = oc.build_orders(snap, applicant="王小明", 收款日期="2027/02/28")
+    orders = oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12", 收款日期="2027/02/28")
     p = rf.order_payload_json(orders[0])
     assert p[rf.OrderF.客戶編號] == "C01399" and p[rf.OrderF.公司] == "聲活"
     assert len(p[f"_subtable_{rf.OrderF.SUB_INCOME}"]) == 3
@@ -207,7 +207,7 @@ def test_payment_date_defaults_from_cue_per_wave():
     snap = _snap()
     snap["waves"][0]["payment_date"] = {"__date__": "2027-02-28"}
     snap["header"]["payment_date"] = {"__date__": "2027-04-30"}
-    orders = oc.build_orders(snap, applicant="王小明")
+    orders = oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12")
     assert [o.收款日期 for o in orders] == ["2027/02/28", "2027/04/30"]       # 波段自己的優先，沒有用 header
     assert oc.missing(_cued(snap), orders)["訂檔"] == []
     assert [o.收款日期 for o in oc.build_orders(snap, 收款日期="2027/05/31")] == ["2027/05/31"] * 2   # 手填覆蓋
@@ -216,13 +216,13 @@ def test_payment_date_defaults_from_cue_per_wave():
 def test_partial_wave_missing_marks_wave():
     snap = _snap()
     snap["waves"][0]["payment_date"] = {"__date__": "2027-02-28"}
-    assert oc.missing(_cued(snap), oc.build_orders(snap, applicant="王小明"))["訂檔"] == ["第2波 收款日期（② 開票收款）"]
+    assert oc.missing(_cued(snap), oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12"))["訂檔"] == ["第2波 收款日期（② 開票收款）"]
 
 
 def test_overrides_category_service_and_cert_name():
     snap = _snap(customer={"編號": "C1", "名稱": "二零零八傳媒", "類別": "", "主管": "李", "客服": []})
     snap["header"]["client"] = "統一企業股份有限公司"
-    o = oc.build_orders(snap, applicant="王小明", 收款日期="2027/02/28", 客戶類別="廣代-商品", 客服=["豐季妍"],
+    o = oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12", 收款日期="2027/02/28", 客戶類別="廣代-商品", 客服=["豐季妍"],
                         播證名稱=["", "統一企業股份有限公司-第二波"])
     assert o[0].客戶類別 == "廣代-商品" and o[0].客服 == ["豐季妍"]
     assert o[0].電台播證開立名稱 == "統一企業股份有限公司-產品乙"            # 廣告主，不是代理商
@@ -298,7 +298,7 @@ def test_discount_rebate_default_zero_and_required():
     """訂檔表現折／退佣紅星必填；客戶主檔現折 481/500 空白 → 預設 0，畫面可改（小數，2%＝0.02）。"""
     snap = _snap(customer={"編號": "C1", "名稱": "甲", "主管": "李", "類別": "直客", "客服": ["陳"],
                            "現折": "", "退佣": "0.15", "統編": "12345678", "付款條件": "播畢付款"})
-    o = oc.build_orders(snap, applicant="王", 收款日期="2027/02/28")[0]
+    o = oc.build_orders(snap, applicant="王", 發票開立日="2027/02/12", 收款日期="2027/02/28")[0]
     assert (o.現折pct, o.退佣) == ("0", "0.15")
     p = rf.order_payload_json(o)
     assert p[rf.OrderF.現折pct] == "0" and p[rf.OrderF.統一編號] == "12345678" and p[rf.OrderF.付款條件] == "播畢付款"

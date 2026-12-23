@@ -87,7 +87,7 @@ def _book(tmp_path, cust, waves=1):
     a = oc.apply_cue(snap, applicant="測試客服", serial="20270101-001")
     assert a["ok"], a
     snap["cue_apply"] = a["cue_apply"]
-    orders = oc.build_orders(snap, applicant="測試客服", company="東吳", 收款日期="2027/03/31")
+    orders = oc.build_orders(snap, applicant="測試客服", company="東吳", 收款日期="2027/03/31", 發票開立日="2027/02/01")
     f = tmp_path / "回簽.pdf"
     f.write_bytes(b"pdf")
     att = {"all": {rf.OrderF.訂檔CUE表: str(f), rf.OrderF.客戶回簽檔: str(f)}}
@@ -103,13 +103,13 @@ def test_多波訂檔與更新(fake, tmp_path):
     assert [r["CUE"] for r in recs] == ["1160101-2-1", "1160101-2-2"]
     r = recs[0]
     assert r["訂檔單號"].startswith("OD") and r["平台檔數總計"] == "100" and r["產業別"] == "交通工具"
-    assert float(r["除佣實收總計(未稅)"]) == pytest.approx(float(r["實收金額總計(未稅)"]) * 0.83, abs=1)
+    assert float(r["除佣實收總計(未稅)"]) == pytest.approx(float(r["實收金額總計(未稅)"]) * 0.98 * 0.85, abs=1)
     # 重送不重複建立
     again = oc.submit_booking(snap, orders, applicant="x", attachments=att)
     assert again["ok"] and len(fr.STORE.forms[rf.FORM_ORDER]) == 2
     # 改檔次後更新原訂檔：同一筆、收入列就地改
     snap["waves"][0]["rows"][0]["spots"] = 120
-    orders = oc.build_orders(snap, applicant="x", company="東吳", 收款日期="2027/03/31")
+    orders = oc.build_orders(snap, applicant="x", company="東吳", 收款日期="2027/03/31", 發票開立日="2027/02/01")
     up = oc.update_booking(snap, orders, booking={"cue_id": "1160101", "orders": res["orders"]}, attachments=att)
     assert up["ok"], up
     r = rw.read_record(rf.FORM_ORDER, res["orders"][0]["rid"])
@@ -127,3 +127,18 @@ def test_缺回簽檔會被擋(fake, tmp_path):
     orders[0].CUE號 = "9999999"
     r = rw.create_record(rf.FORM_ORDER, rf.order_payload_json(orders[0]))
     assert not r.ok and "客戶回簽檔" in r.error
+
+
+def test_交換案除佣乘三成(fake, tmp_path):
+    snap, orders, _res, att = _book(tmp_path, rf.search_customers("測試餅乾")[0])
+    for r in orders[0].收入明細:
+        r["類別"] = "交換"
+    oc.update_booking(snap, orders, booking={"cue_id": snap["cue_apply"]["cue_id"], "orders": _res["orders"]}, attachments=att)
+    r = rw.read_record(rf.FORM_ORDER, _res["orders"][0]["rid"])
+    assert float(r["除佣實收總計(未稅)"]) == pytest.approx(float(r["實收金額總計(未稅)"]) * 0.3, abs=1)
+
+
+def test_沒填發票開立日要列為缺項(fake):
+    snap = _snap(rf.search_customers("測試餅乾")[0])
+    miss = oc.missing(snap, oc.build_orders(snap, applicant="x", company="東吳", 收款日期="2027/03/31"))["訂檔"]
+    assert any("發票開立日" in m and "② 開票收款" in m for m in miss)
