@@ -803,9 +803,10 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
             st.warning("代理商格式只支援全家廣播（全省）與萬家福．樂家康，以下組合不會出現在 CUE 上：" + "、".join(_bad))
 
     st.markdown("#### 波段設定（只設定每波起訖日）")
+    import default_dates as _ddw   # 12-23：預設開始日＝今天＋7 天
     if st.button("➕ 新增一波段", key="aq_add_wave"):
         st.session_state.aq_waves.append({
-            "start": date(2026, 1, 1), "end": date(2026, 1, 31),
+            "start": _ddw.start(), "end": _ddw.end(_ddw.start()),
             "combo_spots": [0] * n_combos, "combo_net": [0] * n_combos
         })
         st.rerun()
@@ -818,9 +819,9 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
             with c1:
                 st.caption(f"波段 {i+1}")
             with c2:
-                s = st.date_input("開始日", w.get("start", date(2026, 1, 1)), key=f"aq_w_start_{i}", label_visibility="collapsed")
+                s = st.date_input("開始日", w.get("start", _ddw.start()), key=f"aq_w_start_{i}", label_visibility="collapsed")
             with c3:
-                end_default = w.get("end", date(2026, 1, 31))
+                end_default = w.get("end", _ddw.end(s))
                 if end_default < s:
                     end_default = s
                 e = st.date_input("結束日", end_default, min_value=s, key=f"aq_w_end_{i}", label_visibility="collapsed")
@@ -1656,10 +1657,13 @@ def main():
             final_budget_val = float(st.session_state.get("_supervisor_final_budget", total_budget_input))
 
         c5, c6 = st.columns(2)
-        def_s_date = st.session_state.get('temp_start_date', datetime(2026, 1, 1))
-        def_e_date = st.session_state.get('temp_end_date', datetime(2026, 1, 31))
+        import default_dates as _dd   # 12-23：預設開始日＝今天＋7 天（原本固定 2026/01/01）
+        def_s_date = st.session_state.get('temp_start_date') or _dd.start()
+        def_e_date = st.session_state.get('temp_end_date') or _dd.end(def_s_date if isinstance(def_s_date, date) else _dd.start())
         with c5: start_date = st.date_input("開始日", def_s_date)
         with c6: end_date = st.date_input("結束日", def_e_date)
+        if _dd.too_early(start_date):
+            st.warning(_dd.too_early(start_date))
         days_count = (end_date - start_date).days + 1
 
         # 分段執行：可選擇多個波段日期，未執行日 cue 表顯示空白，檔次依執行天數計算

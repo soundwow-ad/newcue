@@ -238,11 +238,12 @@ def render_agency_cue(sales_map=None):
         campaign = st.text_input("Campaign（僅 2008 顯示）", st.session_state.get("ag_campaign", ""),
                                  key="ag_campaign") if agency == "2008傳媒" else ""
 
+    import default_dates as _dd   # 12-23：預設開始日＝今天＋7 天
     c4, c5, c6 = st.columns(3)
     with c4:
-        start_date = st.date_input("開始日", st.session_state.get("ag_start", date(2026, 8, 5)), key="ag_start")
+        start_date = st.date_input("開始日", st.session_state.get("ag_start", _dd.start()), key="ag_start")
     with c5:
-        end_date = st.date_input("結束日", st.session_state.get("ag_end", date(2026, 9, 1)), key="ag_end")
+        end_date = st.date_input("結束日", st.session_state.get("ag_end", _dd.end(start_date)), key="ag_end")
     with c6:
         default_mat = ac.minus_business_days(start_date, 5)
         # 開始日一改，素材日自動重算為開始日−5個工作天（之後仍可手動改）
