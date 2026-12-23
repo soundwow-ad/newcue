@@ -1459,6 +1459,7 @@ def _cue_box(snap, key_prefix, cue_saver, serial=""):
         if oc.cue_mismatch(snap):
             st.error(oc.cue_mismatch(snap))
         if cue_saver and not snap.get("booking") and st.button("放棄這個 CUE號（改申請新的）", key=f"{key_prefix}_cue_drop",
+                                                              disabled=not write_enabled(),
                                                               help="只解除這份 CUE 與該 CUE號 的關聯；Ragic 申請表的紀錄請自己刪除。"):
             _cue_save(cue_saver, lambda s: s.pop("cue_apply", None), f"已放棄 CUE號 {ca['cue_id']}，請到 Ragic 申請表刪除該筆。")
         return
@@ -1510,7 +1511,8 @@ def _cue_box(snap, key_prefix, cue_saver, serial=""):
                   f"✅ 已申請 CUE號 {r['cue_apply']['cue_id']}" + (f"（{warn}）" if warn else ""))
     with c2.popover("已在 Ragic 申請過 CUE號？"):
         cid = st.text_input("輸入 CUE號（如 1151108）", key=f"{key_prefix}_cue_exist")
-        if st.button("沿用這個 CUE號", key=f"{key_prefix}_cue_use", disabled=not cid.strip()):
+        if st.button("沿用這個 CUE號", key=f"{key_prefix}_cue_use", disabled=not cid.strip() or not write_enabled(),
+                     help=None if write_enabled() else "乾跑模式：尚未開放寫入 Ragic"):
             r = oc.use_existing_cue(snap, cid.strip())
             if not r["ok"]:
                 st.error(r["error"])

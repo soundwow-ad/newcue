@@ -5,6 +5,8 @@
 
 import os
 
+import fake_mode
+
 
 def _secret(name: str, default: str = "") -> str:
     """讀取機密設定：優先環境變數，其次 Streamlit st.secrets，最後 default。
@@ -12,6 +14,8 @@ def _secret(name: str, default: str = "") -> str:
     金鑰不寫死於程式碼。本機開發請放 .streamlit/secrets.toml（已被 .gitignore 擋掉），
     Streamlit Cloud 部署請在 App 的 Settings → Secrets 設定同名鍵。
     """
+    if name in fake_mode.OVERRIDES and fake_mode.on():   # 測試站：Ragic／寄信設定用固定假值
+        return fake_mode.OVERRIDES[name]
     val = os.environ.get(name)
     if val:
         return val

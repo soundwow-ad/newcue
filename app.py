@@ -414,6 +414,7 @@ from agency_ui import render_agency_cue, render_annual_agency_waves
 from simple_cue import render_simple_cue
 import ragic_ui
 import cue_admin
+import fake_ragic   # 測試站的假 Ragic（Secrets RAGIC_FAKE，正式站不啟用）
 from bonus_adjust import render_bonus_ui, apply_bonus, bonus_keys, agency_groups, render_agency_bonus_ui, apply_agency_bonus
 from fixed_projects import FIXED_PROJECTS, build_project_rows, project_days, project_seconds_text, project_total_list
 from ragic_api import (
@@ -1347,6 +1348,10 @@ def main():
     _psp0.set(False)   # 跨月拆表預設日曆月；一般CUE 勾「依起日每滿一個月」時才改（12-22）
     ragic_ui.apply_new_cue_reset()   # 🆕 開新的 CUE：在畫任何元件前清空（保留登入、主管模式）
     _init_session_state()
+    _fake = fake_ragic.sync(st.session_state)
+    if _fake:
+        import fake_ragic_ui
+        fake_ragic_ui.render_banner()
     try:
         with st.spinner("正在讀取 Google 試算表設定檔..."):
             STORE_COUNTS, STORE_COUNTS_NUM, PRICING_DB, SEC_FACTORS, SALES_MAP, err_msg = load_config_from_cloud(GSHEET_SHARE_URL)
@@ -1360,6 +1365,8 @@ def main():
             with st.expander("ℹ️ 版本", expanded=False):
                 st.caption(f"Streamlit {st.__version__}")
             ragic_ui.render_login_sidebar()
+            if _fake:
+                fake_ragic_ui.render_identity(ragic_ui.SS_USER)
             st.markdown("---")
             ragic_ui.render_my_cues_sidebar()
             st.markdown("---")
