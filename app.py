@@ -2557,7 +2557,7 @@ def main():
                 from agency_ui import build_agency_html as _bah
                 from agency_excel import generate_agency_excel as _gae
                 _ag_model = _ga.build_model(format_type, rows, int(final_budget_val), start_date, end_date,
-                                            client_name, product_name, rem, prod_cost)
+                                            client_name, product_name, None, prod_cost)   # 備註比照代理商CUE
                 st.components.v1.html(_bah(_ag_model), height=700, scrolling=True)
                 xlsx_temp = _gae(_ag_model)
                 pdf_bytes, method, err = xlsx_bytes_to_pdf_bytes(xlsx_temp)

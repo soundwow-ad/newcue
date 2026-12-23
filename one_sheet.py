@@ -95,6 +95,50 @@ def _period_texts(d):
     return [f"{d:%Y.%m.%d}", f"{d.year}. {d:%m}. {d:%d}"]
 
 
+_SPEC = "廣告規格："
+_SEC_RE = re.compile(r"(\d+)秒")
+_DW_PROD = re.compile(r"^((?:\d+秒、)*\d+秒) (.*)$", re.S)
+
+
+def _head_cells(ws, last_row):
+    """抬頭區的秒數格：(種類, cell)。聲活／鉑霖＝「廣告規格：…」；東吳＝Product／Medium 右邊那格。"""
+    for row in ws.iter_rows(min_row=1, max_row=last_row):
+        for c in row:
+            v = c.value
+            if not isinstance(v, str):
+                continue
+            if v.startswith(_SPEC):
+                yield "spec", c
+            elif v.strip() in ("Product：", "Medium :"):
+                nxt = ws.cell(c.row, c.column + 1)
+                if isinstance(nxt.value, str):
+                    yield ("prod" if v.startswith("Product") else "medium"), nxt
+
+
+def _merge_spec(new, sheets, lays, last_row):
+    """抬頭的秒數（廣告規格／東吳 Product、Medium）改列全部月份（原本只抓第一個月：3 月只有新鮮視就漏了廣播 20 秒，12-23）。"""
+    secs, media = set(), []
+    for ws, lay in zip(sheets, lays):
+        for kind, c in _head_cells(ws, lay["hr"] - 2):
+            if kind == "spec":
+                secs.update(int(x) for x in _SEC_RE.findall(c.value[len(_SPEC):]))
+            elif kind == "prod":
+                m = _DW_PROD.match(c.value)
+                if m:
+                    secs.update(int(x) for x in _SEC_RE.findall(m.group(1)))
+            else:
+                media += [x for x in c.value.split("/") if x and x not in media]
+    for kind, c in list(_head_cells(new, last_row)):
+        if kind == "spec" and secs:
+            c.value = _SPEC + " ".join(f"{x}秒廣告" for x in sorted(secs))
+        elif kind == "prod" and secs:
+            m = _DW_PROD.match(c.value)
+            if m:
+                c.value = "、".join(f"{x}秒" for x in sorted(secs)) + " " + m.group(2)
+        elif kind == "medium" and len(media) > 1:
+            c.value = "/".join(sorted(media, key=lambda x: (x == "全民健康視", x)))
+
+
 def stack_months(xlsx_bytes, start_dt, end_dt, month_ranges):
     """每月一分頁 → 同一分頁月份上下排。無法辨識版面時原樣回傳。"""
     wb = load_workbook(io.BytesIO(xlsx_bytes))
@@ -129,6 +173,7 @@ def stack_months(xlsx_bytes, start_dt, end_dt, month_ranges):
                 for old, full in zip(_period_texts(m0_end), _period_texts(end_dt)):
                     v = v.replace(old, full)
                 new.cell(r, c).value = v
+    _merge_spec(new, sheets, lays, blay["hr"] - 1)
 
     # 各月表格（從月份列到備註前一列）
     sums = {k: 0 for k in TOTAL_LABELS}

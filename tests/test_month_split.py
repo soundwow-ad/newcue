@@ -97,6 +97,13 @@ def test_多月份合成同一分頁(fmt):
     assert ws.cell(vals["全期專案價"][0].row, vals["全期專案價"][0].column + 1).value == 200000
     assert sum(1 for v in vals if v.startswith("Remarks")) == 1          # 備註只出現一次
     assert any("2027.05.13" in v or "2027. 05. 13" in v for v in vals)   # 執行期間改全期
+    secs = sorted({r["seconds"] for r in _rows()})
+    assert len(secs) > 1
+    if fmt == "東吳":                                                    # 抬頭列全部月份的秒數（12-23）
+        assert "、".join(f"{s}秒" for s in secs) + " 產品" in vals
+        assert any("/" in v and "全家廣播" in v for v in vals)               # Medium 列全部平台
+    else:
+        assert "廣告規格：" + " ".join(f"{s}秒廣告" for s in secs) in vals
     # 右側欄位對齊：三個月的「檔次」表頭在同一欄
     assert len({c.column for c in vals["檔次"]}) == 1 and len(vals["檔次"]) == 3
     if fmt == "鉑霖":

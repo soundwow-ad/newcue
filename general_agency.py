@@ -8,6 +8,8 @@
 健康視、手推車不在代理商版面內，略過並提醒。
 獨立新模組：Streamlit Cloud 推版後新模組必定重新載入。
 """
+from datetime import timedelta
+
 import agency_cue as ac
 import row_net
 
@@ -161,10 +163,17 @@ def build_model(agency, rows, total_net, start_date, end_date, client_name="", p
     return {
         "agency": agency, "client_name": client_name, "product_name": product_name, "campaign": campaign,
         "start_date": start_date, "end_date": end_date, "budget_total": int(total_net),
-        "material_due": material, "payment_note": "", "remarks": list(remarks or []),
+        "material_due": material, "payment_note": ac.default_payment_note(start_date, end_date, int(total_net)),
+        "remarks": list(remarks) if remarks is not None else agency_remarks(agency, start_date),
         "sheets": out_sheets, "logs": [], "general": True,
-        "carat_uni_head": "優惠價\n(檔/Net)",
+        "carat_uni_head": "專案價\n(檔/Net)",
     }
+
+
+def agency_remarks(agency, start_date):
+    """備註、請款說明完全比照代理商CUE（12-23 Jonathan）；凱絡簽回期限同代理商CUE 預設＝開始日前 3 天。"""
+    sign = start_date - timedelta(days=3) if agency == "凱絡" else None
+    return ac.default_remarks(agency, sign)
 
 
 def fees(agency, net, prod=0):

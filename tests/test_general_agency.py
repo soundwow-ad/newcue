@@ -38,3 +38,12 @@ def test_定價照代理商牌價_專案價照一般CUE(monkeypatch):
 def test_全家只能全省():
     assert ga.config_problems({"全家廣播": {"is_national": False}, "新鮮視": {"is_national": True}})
     assert not ga.config_problems({"全家廣播": {"is_national": True}, "家樂福": {}})
+
+
+def test_備註請款比照代理商CUE(monkeypatch):
+    monkeypatch.setattr(ga, "_agency_pricing", lambda: None)
+    m = ga.build_model("凱絡", _rows(), 700000, S, E)
+    assert m["remarks"] == ac.default_remarks("凱絡", date(2027, 2, 26))
+    assert m["payment_note"] == ac.default_payment_note(S, E, 700000)
+    assert m["carat_uni_head"].startswith("專案價")
+    assert ga.build_model("2008傳媒", _rows(), 700000, S, E)["remarks"] == ac.default_remarks("2008傳媒")

@@ -629,7 +629,7 @@ def _render_carat(wb, sheet, model, made_date):
             _set(ws, f"{MATERIAL}{rr}", f'{sec}"CM', size=12, fmt="@")
             _set(ws, f"{LIST_}{rr}", row["list_per"], size=12, fmt=ACCT)
             _set(ws, f"{MARKET}{rr}", row["market_per"], size=12, fmt=ACCT)
-            _set(ws, f"{UNI}{rr}", row.get("uni_show", row["uni_per"]), size=12, fmt=ACCT)   # uni_show：一般CUE 套版顯示優惠價
+            _set(ws, f"{UNI}{rr}", row.get("uni_show", row["uni_per"]), size=12, fmt=ACCT)   # uni_show：一般CUE 套版顯示專案價÷檔數
             _set(ws, f"{SPOTS}{rr}", row["spots"], size=12, fmt=CARAT_H_FMT)
             _set(ws, f"{TOTAL}{rr}", price_formula(row.get("uni_per"), row["uni_total"]), size=12, fmt=ACCT)  # #13
             # 回饋列在表上顯示「聲活回饋」（內部 net_display 仍為專案回饋）
