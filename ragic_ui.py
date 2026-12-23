@@ -1299,6 +1299,7 @@ def open_record(rec, snap):
         st.error(f"無法開啟：未知的製作模式 {mode}")
         return
     clear_loaded()
+    st.session_state.pop("_od_open", None)
     import invoice_ui
     invoice_ui.request_load(snap)
     restore = cs.from_jsonable(snap.get("restore") or {})
@@ -1500,6 +1501,7 @@ def _cue_save(cue_saver, fn, msg):
         st.error(f"CUE號已處理，但寫回存檔失敗：{res.error}（請記下 CUE號並通知系統管理員）")
         return
     st.session_state["_cue_msg"] = msg
+    st.session_state["_od_open"] = True   # 正在處理訂檔：重整後「🧾 訂檔資料」保持展開
     st.rerun()
 
 
@@ -1518,10 +1520,11 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         snap["customer"] = cs.to_jsonable(picked)
     out = {"params": {}, "missing": [], "signback": None}
     import invoice_info as ii
-    title = "🧾 訂檔資料（送出即更新原訂檔）" if update else "🧾 訂檔資料（送出即申請 CUE號、建立訂檔＝成交）"
+    title = "🧾 訂檔資料（送出即更新原訂檔）" if update else "🧾 訂檔資料（客戶回簽後再展開填；送出即建立訂檔＝成交）"
     if st.session_state.get("_cue_msg"):
         st.info(st.session_state.pop("_cue_msg"))
-    with st.expander(title, expanded=not oc.current_cue(snap).get("cue_id")):
+    # 出 CUE 階段預設收合（Danny 12-23）；CUE 管理直接送出時本來就是要填訂檔，才展開；剛申請完 CUE號 也保持展開
+    with st.expander(title, expanded=not bind_session or bool(st.session_state.get("_od_open"))):
         u = current_user() or {}
         _cue_box(snap, key_prefix, cue_saver, serial=serial)
         st.caption("🔄 自動取自 CUE（不用填）：平台、CUE表秒數、CUE表總檔數、執行起迄、產品名稱、波段數、"
