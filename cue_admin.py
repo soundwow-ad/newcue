@@ -38,10 +38,10 @@ def _load():
         return []
 
 
-def _visible(items):
-    """主管看全部；業務只看自己存的（存檔人信箱）。"""
+def _visible(items, service=False):
+    """主管看全部；service=True 時客服也看全部（統計頁仍只給主管）；業務只看自己存的（存檔人信箱）。"""
     u = ragic_ui.current_user() or {}
-    if ragic_ui.is_reviewer():
+    if ragic_ui.is_reviewer() or (service and ragic_ui.is_service()):
         return items
     return [(r, s) for r, s in items if reg.owner_of(s).get("email") == u.get("email")]
 
@@ -97,9 +97,9 @@ def render_manage():
         st.success(st.session_state.pop("adm_msg"))
     if _need_login():
         return
-    items = _visible(_load())
+    items = _visible(_load(), service=True)
     reviewer = ragic_ui.is_reviewer()
-    if reviewer:
+    if reviewer or ragic_ui.is_service():
         # 資料夾：依業務分
         owners = {}
         for r, s in items:
@@ -110,14 +110,17 @@ def render_manage():
                           format_func=lambda n: f"📁 {n}（{len(items) if n == '全部業務' else len(owners[n])}）")
         if folder != "全部業務":
             items = owners[folder]
-        with st.expander("❓ 主管／營運怎麼用（加贈核准、營運加贈）", expanded=False):
-            st.markdown(
-                "- **加贈申請**：狀態選「加贈待核准」→ 選一份 → 看申請 % 與理由 → 核准或退回（要看加贈分配可「📂 開啟」）。\n"
-                "- **營運加贈**：選一份 → 「📂 開啟（編輯／加贈）」→ 在 CUE 的「檔次調整（加贈）」加檔次 → "
-                "存檔（會標記營運加贈）；已訂檔的要再按「存檔並送出更新訂檔」，Ragic 原訂檔才會跟著改。\n"
-                "- **訂檔**：送出就完成，不用主管審核；要看 CUE 與回簽檔，選一份後按「📎 載入附件」。")
+        if not reviewer:
+            st.caption("客服：收到客戶回簽後，搜尋這張 CUE → 下方「📨 送出訂檔」申請 CUE號、上傳回簽檔、核對後送出。")
+        else:
+            with st.expander("❓ 主管／營運怎麼用（加贈核准、營運加贈）", expanded=False):
+                st.markdown(
+                    "- **加贈申請**：狀態選「加贈待核准」→ 選一份 → 看申請 % 與理由 → 核准或退回（要看加贈分配可「📂 開啟」）。\n"
+                    "- **營運加贈**：選一份 → 「📂 開啟（編輯／加贈）」→ 在 CUE 的「檔次調整（加贈）」加檔次 → "
+                    "存檔（會標記營運加贈）；已訂檔的要再按「存檔並送出更新訂檔」，Ragic 原訂檔才會跟著改。\n"
+                    "- **訂檔**：送出就完成，不用主管審核；要看 CUE 與回簽檔，選一份後按「📎 載入附件」。")
     else:
-        st.caption("這裡列出你存過的 CUE；營運主管可看到所有業務的資料夾。")
+        st.caption("這裡列出你存過的 CUE；客服與營運主管可看到所有業務的資料夾。")
     c1, c2 = st.columns([1, 2])
     flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status")
     kw = c2.text_input("搜尋（編號、客戶、產品、CUE號）", key="adm_kw").strip()
@@ -223,6 +226,9 @@ def _submit_box(rec, snap):
     block = ([] if ragic_ui.write_enabled() else ["乾跑模式"]) \
         + ([] if ragic_ui.booking_enabled() else ["訂檔寫入未開放（RAGIC_BOOKING_ENABLED）"]) \
         + ([] if ragic_ui.can_book() else [ragic_ui.BOOK_DENIED]) + od["missing"] + ([] if has_sign else ["客戶回簽檔"])
+    if not block:
+        block = ragic_ui.order_confirm(snap, od, "adm", version=f"v{snap.get('version', '')}",
+                                       prev_sign=(snap.get("review") or {}).get("signback", ""))
     label = "📨 送出更新訂檔" if snap.get("booking") else "📨 送出訂檔（成交）"
     if not st.button(label, key="adm_submit", disabled=bool(block),
                      help=("尚缺：" + "、".join(block)) if block else "以 ⓪ 的 CUE號 建立各波訂檔，算成交。"):

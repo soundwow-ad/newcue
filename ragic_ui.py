@@ -301,6 +301,8 @@ def customer_picker(targets, key_prefix, expanded=False):
     if sel and current_user():   # 廣告名稱放在收合區塊外，帶入後直接看得到（12-16 Jonathan：收在裡面找不到）
         with st.container(border=True):
             _ad_name_box(sel, targets, key_prefix)
+        import order_check
+        order_check.customer_warning(sel)
     with exp:
         if not current_user():
             st.caption("請先在左側以 Ragic 帳號登入。")
@@ -595,13 +597,19 @@ def is_reviewer():
     return bool(st.session_state.get("is_supervisor") or (u and u.get("email", "").lower() in reviewers()))
 
 
+def is_service():
+    """客服：可看到、處理所有業務的 CUE 並送出訂檔（不能核准加贈）。群組名見 Secrets RAGIC_SERVICE_GROUPS。"""
+    import order_check
+    return order_check.is_service(current_user(), _secret("RAGIC_SERVICE_GROUPS", ""))
+
+
 def can_book():
-    """可真的申請 CUE號／送出訂檔的人：RAGIC_REVIEWERS 名單的主管信箱，或開發者登入。
+    """可真的申請 CUE號／送出訂檔的人：客服、RAGIC_REVIEWERS 名單的主管信箱，或開發者登入。
     測試期間開放業務試用，只能存檔／下載，不能動到正式 CUE號與訂檔（主管密碼不算，避免業務知道密碼就能送）。"""
     u = current_user() or {}
     if u and sales_can_book():   # 2026-11-27 主管：出題讓業務測到訂檔（測試期保護仍在：cue/6、每月上限、【newcue 系統測試】）
         return True
-    return bool(u) and (u.get("email", "").lower() in reviewers() or "開發者" in (u.get("groups") or []))
+    return bool(u) and (u.get("email", "").lower() in reviewers() or "開發者" in (u.get("groups") or []) or is_service())
 
 
 def sales_can_book():
@@ -609,7 +617,7 @@ def sales_can_book():
     return str(_secret("RAGIC_SALES_CAN_BOOK", "")).strip().lower() in ("1", "true", "yes")
 
 
-BOOK_DENIED = "限主管／開發者操作（業務請存檔後通知主管送出）"
+BOOK_DENIED = "限客服／主管操作（業務請存檔後通知客服送出）"
 
 
 def booking_enabled():
@@ -794,7 +802,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         import ragic_order_preview as rp
         att = (["（存檔時產生 Excel／PDF）"] if callable(files) else
                [f[0] for k, f in (files or {}).items() if f and k != "extra"]) + ([style.name] if style else [])
-        t_cue, t_order = st.tabs(["CUE 存檔", "訂檔（送出訂檔時）"])
+        t_cue, t_order, t_inv = st.tabs(["CUE 存檔", "訂檔（送出訂檔時）", "🧾 發票申請"])
         with t_cue:
             st.caption(f"動作：{'新建（存檔時給編號）' if as_new else '更新紀錄 #' + str(linked['rid'])}｜"
                        f"狀態：{cs.status_of(final)}｜本次異動：{'；'.join(final['history'][-1].get('changes', []))}")
@@ -807,6 +815,8 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
                                od.get("materials"), link={"產業別": (final.get("customer") or {}).get("產業別", "")})
             else:
                 st.caption("尚無訂檔內容（請先在上方「🧾 訂檔資料」帶入客戶）。")
+        with t_inv:
+            _invoice_preview(final, od.get("orders"), od.get("signback") or ((prev or {}).get("review") or {}).get("signback"))
 
     has_sign = bool(od["signback"] or ((prev or {}).get("review") or {}).get("signback"))
     block = ([] if live else ["乾跑模式"]) + ([] if booking_enabled() else ["訂檔寫入未開放（RAGIC_BOOKING_ENABLED）"]) \
@@ -817,6 +827,10 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     _g = final.get("gift") or {}
     if _g.get("status") in ("待核准", "退回"):   # 第二階段 2-5：加贈未核准不能送出訂檔
         block = block + [f"加贈回饋 {_g.get('pct')}% " + ("待主管核准（先存檔，主管核准後再送出）" if _g["status"] == "待核准" else "主管未核准")]
+    if booking and not block:   # 其他都齊了才出現核對清單，避免出 CUE 階段頁面太長
+        block = order_confirm(final, od, key_prefix, dirty=dirty or not linked,
+                              version=f"v{pv}" if linked and not as_new else "這次存檔的新版本",
+                              prev_sign=((prev or {}).get("review") or {}).get("signback", ""))
     b1, b2 = st.columns(2)
     do_save = b1.button("💾 存檔到 Ragic", key=f"{key_prefix}_btn", type="primary",
                         disabled=not live or bool(save_block))
@@ -921,7 +935,7 @@ def _book(snap, od, files_d, rid=None, signback_bytes=None, serial=""):
     p = od["params"]
     if not oc.current_cue(snap).get("cue_id"):
         return {"ok": False, "error": "尚未申請 CUE號（請先在 ⓪ 申請，或輸入已申請的 CUE號）"}
-    orders = _orders(snap, p, reg_owner_name(snap) or (current_user() or {}).get("name", ""))
+    orders = _orders(snap, p, (current_user() or {}).get("name", "") or reg_owner_name(snap))
     url, key = _ragic_conn()
     with st.spinner("申請 CUE號、建立／更新訂檔中…"), tempfile.TemporaryDirectory() as td:
         att = {}
@@ -952,7 +966,7 @@ def _book(snap, od, files_d, rid=None, signback_bytes=None, serial=""):
                     with open(path, "wb") as f:
                         f.write(up.getvalue())
                     att[fkey] = path
-        applicant = reg_owner_name(snap) or (current_user() or {}).get("name", "")
+        applicant = (current_user() or {}).get("name", "") or reg_owner_name(snap)   # 實際送出的人（客服代送時不是存檔的業務）
         if test_mode():
             from ragic_booking import test_log
             for d in orders:
@@ -1131,6 +1145,26 @@ def _income_editor(base_orders, key_prefix):
     return out
 
 
+def _invoice_preview(snap, orders, signback):
+    """仿 Ragic 發票申請單，讓送出的人再核對一次開立日、金額、抬頭與備註。"""
+    import invoice_info as ii
+    import invoice_preview as ip
+    gaps = ii.missing(snap, ii.input_of(snap))
+    if gaps:
+        st.warning("還缺：" + "、".join(x.removeprefix("發票資訊：") for x in gaps))
+    st.caption("要改請到「🧾 發票資訊」。系統目前還不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。")
+    st.html(ip.invoice_html(snap, orders, applicant=(current_user() or {}).get("name", ""),
+                            sign=getattr(signback, "name", signback) or ""))
+
+
+def order_confirm(snap, od, key_prefix, *, version, prev_sign="", dirty=False):
+    """送出前核對清單；回傳還沒勾時的缺項清單。"""
+    import order_check
+    rws = order_check.rows(snap, od, version=version, sender=(current_user() or {}).get("name", ""),
+                           sign=getattr(od.get("signback"), "name", "") or prev_sign or "", dirty=dirty)
+    return [] if order_check.confirm(rws, key_prefix) else ["勾選「我已核對以上內容」"]
+
+
 def _ragic_preview(orders, signback, materials, link=None):
     """仿 Ragic 表單畫出每一波會寫入的內容。link：連動欄的預期值（如產業別，取自客戶主檔）。"""
     import ragic_order_preview as rp
@@ -1264,7 +1298,7 @@ def render_my_cues_sidebar():
         if st.session_state.get("_cue_dirty"):
             st.warning("⚠️ 有尚未存檔的修改")
     kw = st.text_input("關鍵字（客戶、產品、Cue號，可留白）", key="mycue_kw")
-    mine = st.checkbox("只看我存過的", value=True, key="mycue_mine")
+    mine = st.checkbox("只看我存過的", value=not is_service(), key="mycue_mine")
     url, key = _ragic_conn()
     if not (url and key):
         st.caption("尚未設定 Ragic 連線。")
@@ -1461,7 +1495,7 @@ def _cue_box(snap, key_prefix, cue_saver, serial=""):
     if c1.button("🎫 申請 CUE號", key=f"{key_prefix}_cue_apply", type="primary", disabled=bool(miss),
                  help=("尚缺：" + "、".join(m.split("（")[0] for m in miss)) if miss else
                  f"以客戶 {cust.get('編號', '')} 向 Ragic「新增CUE號申請表」申請；申請完才送出訂檔。"):
-        applicant = reg_owner_name(snap) or (current_user() or {}).get("name", "")
+        applicant = (current_user() or {}).get("name", "") or reg_owner_name(snap)   # 實際送出的人（客服代送時不是存檔的業務）
         if test_mode():   # 按下時再查一次最新數字（畫面上的數字有 60 秒快取）
             from ragic_booking import test_log
             try:
@@ -1612,7 +1646,10 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         cw = m2.multiselect("文案人員", list(dict.fromkeys(["無"] + cw_def)), default=cw_def, key=f"{key_prefix}_od_cw",
                             accept_new_options=True, help="有請文案寫稿就選／輸入文案人員，沒有就是「無」。")
         sign = st.file_uploader("客戶回簽檔（送出必附）", type=["pdf", "jpg", "jpeg", "png"], key=f"{key_prefix}_od_sign",
+                                disabled=not (snap.get("customer") or {}).get("編號"),
                                 help="客戶回簽後的 CUE（PDF 或照片）；已送出過可不重傳，沿用上次的檔案。")
+        if not (snap.get("customer") or {}).get("編號"):
+            st.caption("⚠️ 請先在 ① 帶入 Ragic 客戶，才能上傳回簽檔。")
         if (prev_review or {}).get("signback") and not sign:
             st.caption(f"已附客戶回簽檔：{prev_review['signback']}")
         later = [m["廣告篇名"] for m in materials if m.get("後補")]
@@ -1631,6 +1668,8 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         if st.toggle("👀 預覽送出 Ragic 畫面", key=f"{key_prefix}_od_preview"):
             _ragic_preview(orders, sign or (prev_review or {}).get("signback"), materials,
                            link={"產業別": (snap.get("customer") or {}).get("產業別", "")})
+            st.markdown("**🧾 發票申請**")
+            _invoice_preview(snap, orders, sign or (prev_review or {}).get("signback"))
         miss = oc.missing(snap, orders)
         missing = list(dict.fromkeys(miss["CUE號申請"] + miss["訂檔"] + ii.missing(snap, inv)))
         gap = ii.order_gap(snap, orders, inv)

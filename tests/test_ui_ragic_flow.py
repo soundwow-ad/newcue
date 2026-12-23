@@ -255,10 +255,17 @@ def _fill_invoice(at, prefix="inv"):
     at.date_input(key=f"{prefix}_w_date0").set_value(date(2027, 2, 12)).run()
 
 
+def _confirm(at):
+    """勾選送出前核對清單。"""
+    next(c for c in at.checkbox if "_chk_" in str(c.key)).check().run()
+
+
 def _book(at, prefix):
     _fill_invoice(at)
     _apply_cue(at, prefix)
     at.date_input(key=f"{prefix}_od_pay").set_value(date(2027, 2, 28)).run()
+    assert at.button(key=f"{prefix}_submit").disabled      # 其他都齊了，還沒勾核對清單不能送
+    _confirm(at)
     btn = at.button(key=f"{prefix}_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
@@ -328,9 +335,9 @@ def test_sales_cannot_apply_cue_or_book():
     _ok(at)
     assert _rec(at)["rid"]                                                        # 存檔照常
     btn = at.button(key="simple_save_cue_apply")
-    assert btn.disabled and "限主管／開發者操作" in btn.help
+    assert btn.disabled and "限客服／主管操作" in btn.help
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "限主管／開發者操作" in btn.help
+    assert btn.disabled and "限客服／主管操作" in btn.help
     assert "_fake_booking_calls" not in at.session_state                         # 沒有任何 CUE號／訂檔呼叫
 
 
@@ -443,6 +450,7 @@ def test_order_panel_inline_customer_and_fields():
     assert btn.disabled and "發票開立日（🧾 發票資訊）" in btn.help and "現折開立方式" in btn.help
     _fill_invoice(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
+    _confirm(at)
     btn = at.button(key="simple_save_submit")
     assert not btn.disabled, btn.help                                          # 收款日期取付款兌現日 115.12.31
     btn.click().run()
@@ -536,12 +544,14 @@ def test_manage_submit_saved_record():
                  adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
                  adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, adm_cue_exist="")
     at.date_input(key="adm_od_pay").set_value(date(2027, 2, 28)).run()
+    _confirm(at)
+    chk = {c.key: True for c in at.checkbox if "_chk_" in str(c.key)}
     btn = at.button(key="adm_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
     _after_rerun(at, adm_od_company="", adm_od_cat="商品", adm_od_pay=None, adm_od_ccat="",
                  adm_od_cs=[], adm_od_cert="", adm_od_need="", adm_od_rebate="0", adm_od_mat="",
-                 adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False)
+                 adm_od_cw=["無"], adm_od_mat_names="", adm_od_preview=False, **chk)
     _ok(at)
     rid = next(iter(at.session_state["_fake_db"]))
     import cue_store as cs
@@ -1099,3 +1109,21 @@ def test_invoice_saved_and_restored():
     at.session_state["cue_mode"] = "簡易模式"
     at.run()
     assert at.date_input(key="inv_w_date0").value == date(2027, 2, 12)
+
+
+def test_service_sees_all_and_customer_gap_warning():
+    """第 3 階段：客服看得到所有業務的 CUE（不能核准加贈、統計不開放）；客戶主檔缺主管一帶入就提醒；沒帶客戶不能傳回簽。"""
+    at = _app("專案CUE", ragic_customer=dict(CUSTOMER, 主管=""), fp_client="客戶甲")
+    assert any("主檔缺：主管" in w.value for w in at.warning)
+    at.button(key="fp_save_btn").click().run()
+    at.run()
+    for groups, seen in (([], False), (["客服"], True)):
+        at.session_state["ragic_user"] = {"email": "s@x.com", "name": "值班客服", "groups": groups}
+        at.session_state["cue_mode"] = "CUE 管理"
+        at.run()
+        _ok(at)
+        assert _has(at, "adm_open") is seen
+    assert any("王小明" in o for o in at.radio(key="adm_folder").options)
+    at.session_state["cue_mode"] = "統計"
+    at.run()
+    assert not at.dataframe
