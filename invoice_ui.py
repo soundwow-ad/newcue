@@ -61,11 +61,18 @@ def render(snap, *, base=None, prefix="inv", expander=True):
         early = [it for it in items if it["date"] and it["date"] < date.today().isoformat()]
         if early:
             st.warning("開立日已經過了：" + "、".join(ii.slash(it["date"]) for it in early) + "，請確認日期或直接聯絡財務。")
-        st.caption("財務會看到的備註：")
-        st.code(ii.remark(snap, inp, items), language=None, wrap_lines=True)
+        hint = ii.amount_hint(snap, inp)
+        if hint and not gaps:
+            st.info("💡 " + hint)
     ss[data_key] = inp
     snap["invoice"] = ii.pack(snap, inp)
     return snap["invoice"]
+
+
+def _append(k, text):
+    old = str(st.session_state.get(k) or "").rstrip()
+    if text not in old:
+        st.session_state[k] = f"{old}\n{text}" if old else text
 
 
 def _form(snap, cur, key, modes):
@@ -145,10 +152,9 @@ def _form(snap, cur, key, modes):
                                     key=key("title", cur["title"])).strip()
         inp["tax"] = c.text_input("統編（跟客戶主檔不同才填）", placeholder=str(cust.get("統編") or ""),
                                   key=key("tax", cur["tax"])).strip()
-    a, b, c = st.columns(3)
-    inp["note_how"] = a.selectbox("走期與個案名寫在", ii.NOTE_CHOICES, key=key("note_how", cur["note_how"]))
-    if inp["note_how"] != ii.NO_NOTE:
-        inp["note"] = b.text_input("備註文字（空白＝自動）", placeholder=ii.default_note(snap), key=key("note", cur["note"]))
-    inp["kind"] = c.selectbox("發票類型", ii.KIND_CHOICES, key=key("kind", cur["kind"]))
-    inp["finance"] = st.text_area("給財務的其他說明（原文帶進發票申請單備註）", height=70, key=key("finance", cur["finance"]))
+    text = ii.suggest(snap, inp)
+    k = key("remark", cur["remark"])
+    inp["remark"] = st.text_area("備註（打什麼，發票申請單的備註就是什麼）", height=110, key=k, placeholder="例：電子發票，請備註走期與個案名")
+    if text:
+        st.button("↳ 帶入建議文字", key=f"{k}_fill", on_click=_append, args=(k, text), help="加在備註最後面，可以再改：\n\n" + text.replace("\n", "\n\n"))
     return inp

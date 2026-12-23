@@ -36,7 +36,7 @@ def _money(v):
 def summary_html(items):
     """每張發票一列：開立日、應開金額、抬頭、統編、開立公司；缺的標紅。"""
     out = ["<table><tr>" + "".join(f"<th>{h}</th>" for h in
-                                    ("發票", "開立日", "應開金額(未稅)", "抬頭", "統編", "開立公司")) + "</tr>"]
+                                    ("發票", "開立日", "應開金額(未稅，系統計算)", "抬頭", "統編", "開立公司")) + "</tr>"]
     for i, it in enumerate(items, 1):
         cells = [f"第{i}張" + (f"（{it['label']}）" if it["label"] else ""), ii.slash(it["date"]), _money(it["amount"]),
                  it["title"], it["tax"], it["company"]]
@@ -50,7 +50,7 @@ def invoice_html(snap, orders=None, *, applicant="", sign=""):
     """整份發票預覽：上方每張發票摘要，下方逐張仿 Ragic 發票申請單。"""
     inp, cust, orders = ii.input_of(snap), snap.get("customer") or {}, orders or []
     comp = orders[0].公司 if orders else ""
-    remark = ii.remark(snap, inp)
+    remark = inp["remark"]
     out = [_CSS, '<div class="rg"><div class="note">發票申請單預覽（🔗＝Ragic 選訂檔單號後自動帶入；紅底＝還沒填）</div>',
            "<h4>要開的發票</h4>", summary_html(resolved_items(snap, comp))]
     fs = forms(snap, comp)
@@ -75,11 +75,10 @@ def invoice_html(snap, orders=None, *, applicant="", sign=""):
                  ("實收金額總計(未稅)", f"{net:,.0f}" if rows else "", "a"), ("除佣實收總計(未稅)", f"{after:,.0f}" if rows else "", "a"),
                  ("開立發票資料", "從訂檔", "f"), ("開立公司", it["company"], "f"),
                  ("抬頭", it["title"], "f"), ("開立發票統編", it["tax"], "f"), ("發票開立日", ii.slash(it["date"]), "f"),
-                 ("應開金額(未稅)", _money(it["amount"]) + "（寫在備註）" if it["amount"] is not None else "", "f")]
+                 ("", "", "t")]
         if second:
             cells += [("開立二次發票", "待開立", "f"), ("二次開立發票日", ii.slash(second["date"]), "f"),
-                      ("第二次金額(未稅)", _money(second["amount"]) + "（寫在備註）" if second["amount"] is not None else "", "f"),
-                      ("", "", "t")]
+                      ("", "", "t"), ("", "", "t")]
         out.append(f"<h4>發票申請單 {i + 1}／{len(fs)}" + (f"（{escape(it['label'])}）" if it["label"] and not second else "") + "</h4><table>")
         for n in range(0, len(cells), 4):
             out.append("<tr>")

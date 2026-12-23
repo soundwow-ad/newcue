@@ -1096,8 +1096,12 @@ def test_invoice_saved_and_restored():
     at.run()
     _ok(at)
     inv = _rec(at)["snap"]["invoice"]
-    assert inv["input"]["dates"] == ["2027-02-12"] and inv["remark"].startswith("【應開】2027/02/12 開 ")
+    assert inv["input"]["dates"] == ["2027-02-12"] and inv["remark"] == ""      # 沒打就是空白
     assert _rec(at)["snap"]["history"][-1]["changes"] == ["發票資訊修改"]
+    at.text_area(key="inv_w_remark").input("拆50萬").run()
+    at.button(key="inv_w_remark_fill").click().run()                             # 建議文字接在後面、可再改
+    v = at.text_area(key="inv_w_remark").value
+    assert v.startswith("拆50萬\n2027/02/12 開 ") and "【" not in v
     at.date_input(key="inv_w_date0").set_value(date(2027, 3, 1)).run()          # 沒存就開回存檔 → 以存檔為準
     at.button(key="mycue_open").click().run()
     at.run()

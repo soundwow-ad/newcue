@@ -1152,6 +1152,9 @@ def _invoice_preview(snap, orders, signback):
     gaps = ii.missing(snap, ii.input_of(snap))
     if gaps:
         st.warning("還缺：" + "、".join(x.removeprefix("發票資訊：") for x in gaps))
+    hint = ii.amount_hint(snap, ii.input_of(snap))
+    if hint and not gaps:
+        st.info("💡 " + hint)
     st.caption("要改請到「🧾 發票資訊」。系統目前還不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。")
     st.html(ip.invoice_html(snap, orders, applicant=(current_user() or {}).get("name", ""),
                             sign=getattr(signback, "name", signback) or ""))

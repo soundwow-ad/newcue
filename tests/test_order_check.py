@@ -49,10 +49,10 @@ def test_核對清單內容與提醒():
 
 def test_發票預覽():
     s = _snap(disc="0.02")
-    s["invoice"] = ii.pack(s, _inp(s, mode=ii.TWICE, disc=ii.NET_OF_DISC, dates=["2026-12-24", "2027-01-24"], amounts=[200000]))
+    s["invoice"] = ii.pack(s, _inp(s, mode=ii.TWICE, disc=ii.NET_OF_DISC, dates=["2026-12-24", "2027-01-24"], amounts=[200000], remark="拆兩次<"))
     html = ip.invoice_html(s, _od(s)["orders"], applicant="客服甲", sign="回簽.pdf")
     assert len(ip.forms(s)) == 1 and "發票申請單 1／1" in html and "待開立" in html
-    assert "200,000" in html and "192,000" in html and "【應開 1/2】" in html and "miss" not in html.split("</style>")[1]
+    assert "200,000" in html and "192,000" in html and "拆兩次&lt;" in html and "【" not in html and "miss" not in html.split("</style>")[1]
     assert "未填" in ip.invoice_html(_snap())                       # 還沒填、還沒帶訂檔也能看
 
 

@@ -2,7 +2,7 @@
 """發票資訊（第 2 階段）：業務出 CUE 時填，存進快照 snap["invoice"]，訂檔與發票申請直接帶用。
 spec：docs/specs/回簽訂檔與發票申請.md §2。只供內部，不印在 CUE 上。純計算，畫面在 invoice_ui.py。
 
-snap["invoice"] = {"input": 業務填的內容, "items": [每張發票], "remark": 發票申請單備註全文}
+snap["invoice"] = {"input": 業務填的內容, "items": [每張發票], "remark": 發票申請單備註＝業務打的原文}
 金額一律未稅；日期一律 "YYYY-MM-DD" 字串，空白＝還沒填。
 """
 from datetime import date
@@ -12,9 +12,6 @@ MERGED = "各波合開一張"
 NO_DISC, NET_OF_DISC, FULL = "沒有現折", "扣現折後開", "開全額"
 DISC_CHOICES = [NO_DISC, NET_OF_DISC, FULL]
 PROD_APART, PROD_TOGETHER = "另開一張製作費發票", "跟託播開在同一張"
-PENCIL, PRINTED, NO_NOTE = "鉛筆備註", "印在發票上", "不用備註"
-NOTE_CHOICES = [PENCIL, PRINTED, NO_NOTE]
-KIND_CHOICES = ["不指定", "電子發票", "紙本發票"]
 MAX_ITEMS = 6
 
 # 訂檔公司 → 發票開立公司全名（近期 154 筆有 151 筆照這個對應）；須與 Ragic 選項完全一致
@@ -69,8 +66,8 @@ def default_input(snap):
     rate = master_disc(snap)
     return {"mode": modes(snap)[0], "dates": [first] if first else [], "amounts": [], "titles": [], "taxes": [],
             "count": 2, "disc": "" if rate else NO_DISC, "rate": rate, "company": "", "title": "", "tax": "",
-            "prod": PROD_APART, "prod_date": "", "prod_company": "", "kind": KIND_CHOICES[0],
-            "note_how": PENCIL, "note": "", "finance": ""}
+            "prod": PROD_APART, "prod_date": "", "prod_company": "",
+            "remark": ""}
 
 
 def input_of(snap):
@@ -176,37 +173,43 @@ def default_note(snap):
     return f"{span} {(snap.get('header') or {}).get('product') or ''}".strip()
 
 
-def remark(snap, inp, items=None):
-    """發票申請單「備註」全文。單子沒有應開金額欄，所以金額固定放最前面，避免財務照訂檔全額開。"""
-    items = build_items(snap, inp) if items is None else items
+def suggest(snap, inp):
+    """建議的備註文字（業務按鈕帶入後可改）。只有單子欄位看不出來的才寫金額，其餘只有走期＋個案名。"""
+    items, lines, multi = build_items(snap, inp), [], False
     if inp["disc"] == NET_OF_DISC:
         how = f"已扣現折 {float(inp['rate'] or 0):g}%"
     elif inp["disc"] == FULL:
-        how = f"有現折 {float(inp['rate'] or 0):g}%，開全額不扣"
+        how = f"現折 {float(inp['rate'] or 0):g}% 不扣，開全額"
     else:
-        how = "" if inp["disc"] == NO_DISC else "現折開立方式未選，金額未定"
-    lines, multi = [], len(items) > 1
-    for i, it in enumerate(items, 1):
-        amt = "（金額未填）" if it["amount"] is None else f"{int(it['amount']):,}"
-        note = "，".join(x for x in ("未稅", "製作費不扣現折" if it["kind"] == "製作費" and how else
-                                    "" if it["kind"] == "製作費" else how) if x)
-        head = f"【應開 {i}/{len(items)}】" if multi else "【應開】"
-        who = "".join(f"｜{k} {v}" for k, v in (("抬頭", it["title"]), ("統編", it["tax"])) if v)
-        if it["kind"] == "製作費" and it["company"] and it["company"] != inp["company"]:
-            who += f"｜開立公司 {it['company']}"
-        lines.append(f"{head}{slash(it['date']) or '（日期未填）'} 開 {amt}（{note}）"
-                     + (f" {it['label']}" if it["label"] else "") + who)
-    if inp["mode"] == MERGED:
-        lines.append(f"【合開】共 {len(snap.get('waves', []))} 波合開一張，請勿分波重複開立")
-    if inp["kind"] != KIND_CHOICES[0]:
-        lines.append(f"【類型】{inp['kind']}")
-    if inp["note_how"] != NO_NOTE:
-        text = inp["note"].strip() or default_note(snap)
-        if text:
-            lines.append(("【鉛筆備註】" if inp["note_how"] == PENCIL else "【印在發票上】") + text)
-    if inp["finance"].strip():
-        lines.append("【給財務】" + inp["finance"].strip())
-    return "\n".join(lines)
+        how = ""
+    if needs_amount(snap, inp):
+        multi = len(items) > 1
+        for i, it in enumerate(items, 1):
+            if it["amount"] is None:
+                continue
+            prod = it["kind"] == "製作費"
+            note = "，".join(x for x in ("未稅", "製作費" if prod else how) if x)
+            who = "".join(f"，{k} {v}" for k, v in (("抬頭", it["title"]), ("統編", it["tax"])) if v)
+            if prod and it["company"] and it["company"] != inp["company"]:
+                who += f"，開立公司 {it['company']}"
+            lines.append((f"第{i}張 " if multi else "") + f"{slash(it['date'])} 開 {int(it['amount']):,}（{note}）".strip() + who)
+        if inp["mode"] == MERGED:
+            lines.append(f"{len(snap.get('waves', []))} 波合開一張")
+    return "\n".join(lines + [x for x in (default_note(snap),) if x])
+
+
+def needs_amount(snap, inp):
+    """應開金額跟訂檔實收不同（或要說明扣不扣現折）：發票申請單沒有應開金額欄，只能寫在備註。"""
+    return inp["disc"] in (NET_OF_DISC, FULL) or inp["mode"] not in (ONE, BY_WAVE) or bool(prod_cost(snap))
+
+
+def amount_hint(snap, inp):
+    """備註沒寫到應開金額時的提醒（不擋送出）；不需要提醒回空字串。"""
+    if not needs_amount(snap, inp):
+        return ""
+    text = str(inp["remark"]).replace(",", "").replace("，", "")
+    lack = [f"{int(it['amount']):,}" for it in build_items(snap, inp) if it["amount"] and str(int(it["amount"])) not in text]
+    return ("Ragic 發票申請單沒有「應開金額」欄，財務在欄位只看得到訂檔實收。備註還沒寫到：" + "、".join(lack)) if lack else ""
 
 
 # ---------------------------------------------------------------- 檢查
@@ -243,4 +246,4 @@ def missing(snap, inp):
 def pack(snap, inp):
     """組成要存進快照的內容。"""
     items = build_items(snap, inp)
-    return {"input": inp, "items": items, "remark": remark(snap, inp, items)}
+    return {"input": inp, "items": items, "remark": inp["remark"]}

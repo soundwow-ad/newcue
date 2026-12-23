@@ -24,19 +24,19 @@ def test_扣現折後開():
     s = _snap(disc="0.02")
     i = _inp(s, disc=ii.NET_OF_DISC, dates=["2026-12-24"])
     assert ii.build_items(s, i)[0]["amount"] == 392000 and ii.order_disc(i) == "0.02"
-    assert ii.remark(s, i).split("\n")[0] == "【應開】2026/12/24 開 392,000（未稅，已扣現折 2%）"
+    assert ii.suggest(s, i) == "2026/12/24 開 392,000（未稅，已扣現折 2%）\n0101-0115 產品乙"
     assert ii.missing(s, i) == []
 
 
 def test_開全額也要寫明():
     s = _snap(disc="0.02")
     i = _inp(s, disc=ii.FULL, dates=["2026-12-24"])
-    assert ii.remark(s, i).startswith("【應開】2026/12/24 開 400,000（未稅，有現折 2%，開全額不扣）")
+    assert ii.suggest(s, i).startswith("2026/12/24 開 400,000（未稅，現折 2% 不扣，開全額）")
 
 
 def test_客戶有現折時一定要選():
     s = _snap(disc="0.02")
-    assert "現折開立方式" in ii.missing(s, _inp(s))[0] and "金額未定" in ii.remark(s, _inp(s))
+    assert "現折開立方式" in ii.missing(s, _inp(s))[0]
     assert "客戶有現折 2%" in ii.missing(s, _inp(s, disc=ii.NO_DISC))[0]
     assert ii.missing(_snap(), _inp(_snap())) == []          # 沒有現折不用選
 
@@ -45,7 +45,7 @@ def test_分兩次第二次自動算():
     s = _snap((250000,))
     i = _inp(s, mode=ii.TWICE, dates=["2027-01-04", "2027-02-01"], amounts=[200000])
     assert [x["amount"] for x in ii.build_items(s, i)] == [200000, 50000]
-    assert "【應開 2/2】2027/02/01 開 50,000（未稅） 第2次" in ii.remark(s, i)
+    assert "第2張 2027/02/01 開 50,000（未稅）" in ii.suggest(s, i)
     assert ii.missing(s, i) == []
     assert "第2次金額要大於 0" in ii.missing(s, dict(i, amounts=[250000]))[0]
     assert "第2次開立日" in ii.missing(s, dict(i, dates=["2027-01-04"]))[0]
@@ -55,7 +55,7 @@ def test_多波合開與分波():
     s = _snap((100000, 50001), disc="0.02")
     m = _inp(s, disc=ii.NET_OF_DISC, dates=["2027-02-28"])
     assert m["mode"] == ii.MERGED and len(ii.build_items(s, m)) == 1
-    assert ii.order_dates(s, m) == ["2027/02/28"] * 2 and "2 波合開一張" in ii.remark(s, m)
+    assert ii.order_dates(s, m) == ["2027/02/28"] * 2 and "2 波合開一張" in ii.suggest(s, m)
     w = dict(m, mode=ii.BY_WAVE, dates=["2027-01-20", "2027-02-20"])
     assert [x["amount"] for x in ii.build_items(s, w)] == [98000, 49001]
     assert ii.order_dates(s, w) == ["2027/01/20", "2027/02/20"]
@@ -69,7 +69,7 @@ def test_製作費另開且不扣現折():
     i = _inp(s, disc=ii.NET_OF_DISC, dates=["2027-01-20"], prod_company=ii.COMPANIES[2])
     a, b = ii.build_items(s, i)
     assert (a["amount"], b["amount"], b["kind"], b["date"]) == (196000, 8000, "製作費", "2027-01-20")
-    assert "製作費不扣現折" in ii.remark(s, i) and "開立公司 聲活" in ii.remark(s, i)
+    assert "8,000（未稅，製作費）" in ii.suggest(s, i) and "開立公司 聲活" in ii.suggest(s, i)
     one = ii.build_items(s, dict(i, prod=ii.PROD_TOGETHER))
     assert len(one) == 1 and one[0]["amount"] == 204000
 
@@ -81,15 +81,19 @@ def test_自訂多張檢查合計與抬頭():
     miss = "；".join(ii.missing(s, i))
     assert "合計 90,000 要等於應開總額 100,000" in miss and "統編要 8 碼" in miss
     i.update(amounts=[60000, 40000], taxes=["", "87654321"])
-    assert ii.missing(s, i) == [] and "｜抬頭 乙公司｜統編 87654321" in ii.remark(s, i)
+    assert ii.missing(s, i) == [] and "，抬頭 乙公司，統編 87654321" in ii.suggest(s, i)
 
 
-def test_備註格式():
-    s = _snap()
-    i = _inp(s, dates=["2027-01-20"], kind="電子發票", finance="請寄給王小姐")
-    assert ii.remark(s, i).split("\n")[1:] == ["【類型】電子發票", "【鉛筆備註】0101-0115 產品乙", "【給財務】請寄給王小姐"]
-    assert "備註】" not in ii.remark(s, dict(i, note_how=ii.NO_NOTE))
-    assert "【印在發票上】自己寫" in ii.remark(s, dict(i, note_how=ii.PRINTED, note="自己寫"))
+def test_備註打什麼就是什麼():
+    s = _snap(disc="0.02")
+    text = "拆50萬\n  電子發票 "
+    i = _inp(s, disc=ii.NET_OF_DISC, dates=["2027-01-20"], remark=text)
+    assert ii.pack(s, i)["remark"] == text                                   # 原文，不加標籤、不自動補字
+    assert "392,000" in ii.amount_hint(s, i)                                 # 只提醒，不列缺項
+    assert ii.missing(s, i) == []
+    assert ii.amount_hint(s, dict(i, remark="開392000")) == "" == ii.amount_hint(s, dict(i, remark="開 392,000"))
+    p = _snap()
+    assert ii.amount_hint(p, _inp(p)) == "" and ii.suggest(p, _inp(p)) == "0101-0115 產品乙"   # 一般案子欄位就夠
 
 
 def test_舊存檔開啟不算異動_改了才算():

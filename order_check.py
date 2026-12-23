@@ -81,6 +81,7 @@ def rows(snap, od, *, version, sender, sign, dirty=False):
         amt = "未填" if it["amount"] is None else f"{int(it['amount']):,}"
         out.append((f"發票 {i}/{len(items)}", f"{ii.slash(it['date']) or '未填'} 開 {amt}（未稅）"
                     f"{'｜' + it['label'] if it['label'] else ''}｜{it['title']}｜{it['tax']}｜{it['company']}", ""))
+    out.append(("發票備註", inp["remark"].strip() or "（空白）", ii.amount_hint(snap, inp)))
     return out
 
 
@@ -91,7 +92,7 @@ def confirm(rws, key_prefix):
     for k, v, warn in rws:
         bg = "background:#fff6d6;" if warn else ""
         html.append(f"<tr style='{bg}'><td style='border:1px solid #ddd;padding:5px 8px;width:130px;font-weight:600'>{escape(k)}</td>"
-                    f"<td style='border:1px solid #ddd;padding:5px 8px'>{escape(v)}"
+                    f"<td style='border:1px solid #ddd;padding:5px 8px;white-space:pre-wrap'>{escape(v)}"
                     + (f"<br><b>⚠️ {escape(warn)}</b>" if warn else "") + "</td></tr>")
     st.html("".join(html) + "</table>")
     sig = hashlib.md5(repr(rws).encode()).hexdigest()[:10]
