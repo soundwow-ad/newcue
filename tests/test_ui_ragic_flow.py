@@ -210,7 +210,7 @@ def test_bonus_agency_custom():
     at.button(key="ag_save_btn").click().run()
     _ok(at)
     s2, n2, _ = _totals(_rec(at)["snap"])
-    assert s2 == s1 + 5 * 28 and n2 == n1          # 預設走期 8/5～9/1 共 28 天，每日 +5
+    assert s2 == s1 + 5 * 31 and n2 == n1          # 預設走期 31 天（12-23 起今天＋7 天開始），每日 +5
 
 
 # ---------------------------------------------------------------- 第 5 期：編號、先存再下載、送出即成交、營運加贈、管理、統計
@@ -544,6 +544,7 @@ def test_manage_submit_saved_record():
 def test_general_cue_region_periods_save_and_reopen():
     """各區不同走期（spec：各區不同走期.md）：桃竹苗只走 1/1～1/15，存檔快照 1/16 起為 0，重開可還原。"""
     at = _app("一般CUE", rad_nat=False, rad_reg=["北區", "桃竹苗"], rad_use_region_period=True,
+              temp_start_date=date(2026, 1, 1), temp_end_date=date(2026, 1, 31),   # 12-23 起預設改今天＋7 天，這裡固定 1 月
               rad_period_s_桃竹苗=date(2026, 1, 1), rad_period_e_桃竹苗=date(2026, 1, 15))
     _ok(at)
     at.button(key="gen_save_btn").click().run()
