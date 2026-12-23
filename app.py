@@ -1600,7 +1600,13 @@ def main():
             format_type = st.radio("選擇格式", BARTER_FORMATS, horizontal=True, key="barter_format",
                                    help="元朗＝交換合約專用抬頭（版面同聲活）；也可用其他公司抬頭。")
         else:
-            format_type = st.radio("選擇格式", fmt_options, index=fmt_idx, horizontal=True)
+            import general_agency as _ga   # 12-23：一般CUE 可套 2008／凱絡版面，報價照一般CUE
+            _fmt_list = list(fmt_options) + (list(_ga.FORMATS) if cue_mode == "一般CUE" else [])
+            _fmt_i = _fmt_list.index(loaded_fmt) if loaded_fmt in _fmt_list else fmt_idx
+            format_type = st.radio("選擇格式", _fmt_list, index=_fmt_i, horizontal=True,
+                                   format_func=lambda f: _ga.LABEL.get(f, f),
+                                   help="2008／凱絡：版面同代理商CUE，但報價照一般CUE（不套統一個案的凌晨補償、專案回饋、AC）；"
+                                        "限全家廣播、新鮮視（都只能全省）、萬家福．樂家康。")
         st.session_state["is_barter_contract"] = is_barter_contract
         if not _customer_bar(cue_mode):   # 宜歆 #7-1：選完模式、格式先確認客戶
             return
@@ -2169,6 +2175,18 @@ def main():
             else:
                 st.caption("店數填 1 以上（或勾滿額贈送）才會排進 CUE。")
 
+        # 12-23：一般CUE 套 2008／凱絡版面 → 全家只能全省、不放健康視／手推車
+        import general_agency as _ga
+        _is_ag = _ga.is_agency_format(format_type)
+        if _is_ag and config:
+            _agp = _ga.config_problems(config)
+            if hv_cfg or cart_cfg:
+                _agp.append("2008／凱絡格式只能排全家廣播、新鮮視、萬家福．樂家康；請取消全民健康視／萬家福手推車，或改用東吳／聲活／鉑霖格式。")
+            for _t in _agp:
+                st.error(_t)
+            if _agp:
+                config = {}
+
         # --- 運算與輸出邏輯 ---
         if config:
             _plat_medias = list(config) + (["全民健康視"] if hv_cfg else [])   # 12-22：健康視也可以有自己的走期
@@ -2487,7 +2505,7 @@ def main():
                 _cue_def_s = _cue_def_s.date() if hasattr(_cue_def_s, "date") else _cue_def_s
 
             _gen_extra = []   # 分波段各波下載（第 5 期：存檔後在存檔區下載）
-            if use_date_segments and segments and len(segments) > 1:
+            if use_date_segments and segments and len(segments) > 1 and not _is_ag:
                 # 各波金額：照該波實際檔次分（同存檔 split_waves；原本每波都印整檔實收，業務排虹牌六波出錯 12-17）
                 # 六波放同一個 Excel（每波一個分頁），存檔／Ragic 附件也是這份（原本只存第 1 波）
                 import month_split as _ms
@@ -2534,6 +2552,19 @@ def main():
                 _wb_all.save(_buf)
                 _xlsx_ragic = _buf.getvalue()
                 _pdf_ragic, _, _ = xlsx_bytes_to_pdf_bytes(_xlsx_ragic)
+            elif _is_ag:
+                # 12-23：2008／凱絡版面（general_agency.py；報價照一般CUE，一份 Excel 每平台秒數一張）
+                from agency_ui import build_agency_html as _bah
+                from agency_excel import generate_agency_excel as _gae
+                _ag_model = _ga.build_model(format_type, rows, int(final_budget_val), start_date, end_date,
+                                            client_name, product_name, rem, prod_cost)
+                st.components.v1.html(_bah(_ag_model), height=700, scrolling=True)
+                xlsx_temp = _gae(_ag_model)
+                pdf_bytes, method, err = xlsx_bytes_to_pdf_bytes(xlsx_temp)
+                if not pdf_bytes:
+                    st.warning(f"PDF 生成失敗: {err}")
+                st.caption("⬇️ 下載 Excel／PDF 請到下方「☁️ 存檔到 Ragic」，存檔後即可下載。")
+                _xlsx_ragic, _pdf_ragic = xlsx_temp, pdf_bytes
             else:
                 # 單一預覽與下載（無分波段或僅一波段）
                 import period_split as _psp

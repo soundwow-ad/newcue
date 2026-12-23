@@ -148,7 +148,8 @@ def build_agency_html(model, made_date=None):
             f"<th class='{'wend' if d.weekday()>=5 else ''}'>{d.month}/{d.day}</th>"
             for d in day_dates)
         if a == "凱絡":
-            cols = "<th>媒體別</th><th>地區</th><th>時段</th><th>定價</th><th>市場價</th><th>統一價</th><th>檔數</th><th>總價</th><th>專案價</th>"
+            _uh = (model.get("carat_uni_head") or "統一價").split("\n")[0]
+            cols = f"<th>媒體別</th><th>地區</th><th>時段</th><th>定價</th><th>市場價</th><th>{_uh}</th><th>檔數</th><th>總價</th><th>專案價</th>"
         else:
             cols = "<th>媒體型態</th><th>地區</th><th>時段</th><th>單位</th><th>定價</th><th>次數</th><th>實收</th>"
         out.append(f"<table><tr>{cols}{day_hdr}</tr>")
@@ -164,7 +165,7 @@ def build_agency_html(model, made_date=None):
             if a == "凱絡":
                 cells = (f"<td class='l'>{label}</td><td>{html_escape(row['region_label'])}</td>"
                          f"<td>{html_escape(row['daypart'])}</td><td>{_fmt_money(row['list_per'])}</td>"
-                         f"<td>{_fmt_money(row['market_per'])}</td><td>{_fmt_money(row['uni_per'])}</td>"
+                         f"<td>{_fmt_money(row['market_per'])}</td><td>{_fmt_money(row.get('uni_show', row['uni_per']))}</td>"
                          f"<td>{row['spots']}</td><td>{_fmt_money(row['uni_total'])}</td>"
                          f"<td{reb}>{_fmt_money(row['net_display'])}</td>")
             else:
@@ -193,11 +194,17 @@ def _fee_html(f):
     if f["type"] == "2008":
         rows = [("Budget (net)", m(f["budget_net"])), (f"AC {int(f['ac_pct'])}%", m(f["ac"])),
                 ("5% Tax", m(f["tax"])), ("TOTAL", m(f["total"]))]
+        if f.get("no_ac"):
+            rows.pop(1)
     elif f["type"] == "ddrive":
         rows = [("Total Net Cost", m(f["net"])), ("VAT (5%)", m(f["vat"])), ("Total Gross Cost", m(f["gross"]))]
     else:
         rows = [("Sub-Total", m(f["subtotal"])), ("A.C 3%", "-" if f.get("ac_free") else m(f["ac"])),
                 ("VAT 5%", m(f["vat"])), ("Grand-Total", m(f["grand"]))]
+        if f.get("no_ac"):
+            rows.pop(1)
+    if f.get("prod") and f["type"] in ("2008", "carat"):
+        rows.insert(1, ("製作費", m(f["prod"])))
     body = "".join(f"<tr><td class='l fee'>{k}</td><td class='fee'>{v}</td></tr>" for k, v in rows)
     return f"<table>{body}</table>"
 

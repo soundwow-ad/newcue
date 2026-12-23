@@ -349,6 +349,10 @@ def _render_2008(wb, sheet, model, made_date):
         ("5% Tax ：", f["tax"]),
         ("TOTAL ：", f["total"]),
     ]
+    if f.get("no_ac"):        # 一般CUE 套 2008 版面：不收 AC（general_agency.py）
+        fee_lines.pop(1)
+    if f.get("prod"):
+        fee_lines.insert(1, ("製作費：", f["prod"]))
     for i, (lab, val) in enumerate(fee_lines):
         rr = fr + i
         ws.row_dimensions[rr].height = 60
@@ -581,7 +585,7 @@ def _render_carat(wb, sheet, model, made_date):
 
     # 欄位表頭 5~7
     heads = [(MEDIA, "媒體別"), (REGION, "地區"), (DAYPART, "時段"), (MATERIAL, "素材"),
-             (LIST_, "定價\n(檔/Net)"), (MARKET, "市場價\n(檔/Net)"), (UNI, "統一價\n(檔/Net)"),
+             (LIST_, "定價\n(檔/Net)"), (MARKET, "市場價\n(檔/Net)"), (UNI, model.get("carat_uni_head") or "統一價\n(檔/Net)"),
              (SPOTS, "檔數"), (TOTAL, "總價"), (PROJ, "專案價\n(Net)")]
     for c, txt in heads:
         _set(ws, f"{c}5", txt, size=12, bold=True, wrap=True)
@@ -625,7 +629,7 @@ def _render_carat(wb, sheet, model, made_date):
             _set(ws, f"{MATERIAL}{rr}", f'{sec}"CM', size=12, fmt="@")
             _set(ws, f"{LIST_}{rr}", row["list_per"], size=12, fmt=ACCT)
             _set(ws, f"{MARKET}{rr}", row["market_per"], size=12, fmt=ACCT)
-            _set(ws, f"{UNI}{rr}", row["uni_per"], size=12, fmt=ACCT)
+            _set(ws, f"{UNI}{rr}", row.get("uni_show", row["uni_per"]), size=12, fmt=ACCT)   # uni_show：一般CUE 套版顯示優惠價
             _set(ws, f"{SPOTS}{rr}", row["spots"], size=12, fmt=CARAT_H_FMT)
             _set(ws, f"{TOTAL}{rr}", price_formula(row.get("uni_per"), row["uni_total"]), size=12, fmt=ACCT)  # #13
             # 回饋列在表上顯示「聲活回饋」（內部 net_display 仍為專案回饋）
@@ -675,6 +679,10 @@ def _render_carat(wb, sheet, model, made_date):
     ac_txt = "-" if f.get("ac_free") else f.get("ac", 0)
     fee_lines = [("Sub-Total", f["subtotal"]), ("A.C     3%", ac_txt),
                  ("VAT    5%", f["vat"]), ("Grand-Total", f["grand"])]
+    if f.get("no_ac"):        # 一般CUE 套凱絡版面：不收 AC（general_agency.py）
+        fee_lines.pop(1)
+    if f.get("prod"):
+        fee_lines.insert(1, ("製作費", f["prod"]))
     for i, (lab, val) in enumerate(fee_lines):
         rr = data_bot + 1 + i
         _set(ws, f"{TOTAL}{rr}", lab, size=12, bold=True, align="left")
@@ -743,7 +751,7 @@ def _sheet_name(model, sheet):
     b = model["end_date"].strftime("%m%d")
     if model["agency"] == "2008傳媒":
         wan = round(sheet["budget"] / 10000) if sheet["budget"] else 0
-        plat = "全家" if sheet["platform"] == ac.PLATFORM_FAMILY else "萬家福樂家康"
+        plat = {ac.PLATFORM_FAMILY: "全家", ac.PLATFORM_WJF: "萬家福樂家康"}.get(sheet["platform"], sheet["platform"])
         name = f"{a}-{b}-{plat}-{wan}萬-{sheet['seconds']}秒"
     else:
         plat = "萬家福樂家康" if sheet["platform"] == ac.PLATFORM_WJF else sheet["platform"]

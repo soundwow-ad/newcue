@@ -1032,3 +1032,34 @@ def test_依起日滿月分段():
     xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
                 if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
     assert load_workbook(io.BytesIO(xlsx)).sheetnames == ["1.25-2.24", "2.25-3.14"]
+
+
+# 12-23：一般CUE 可選 2008／凱絡版面，報價照一般CUE；全家只能全省
+def _fmt_radio(at):
+    return next(r for r in at.radio if r.label == "選擇格式")
+
+
+@pytest.mark.parametrize("agency,head", [("2008傳媒", "Client"), ("凱絡", "凱絡媒體服務(股)公司廣播媒體排期表")])
+def test_一般CUE套代理商版面(agency, head):
+    at = _app("一般CUE", temp_budget=500000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 3, 31))
+    _fmt_radio(at).set_value(agency).run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    wb = load_workbook(io.BytesIO(xlsx))
+    vals = [c.value for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value is not None]
+    assert head in vals
+    assert 500000 in vals                                   # 專案價合計照一般CUE 預算
+    assert not any(isinstance(v, str) and v.startswith("AC ") for v in vals)   # 不收 AC
+    assert _rec(at)["snap"]["meta"]["format"] == agency if "meta" in _rec(at)["snap"] else True
+
+
+def test_一般CUE代理商版面全家只能全省():
+    at = _app("一般CUE", temp_budget=500000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 3, 31))
+    _fmt_radio(at).set_value("凱絡").run()
+    at.checkbox(key="rad_nat").uncheck().run()
+    at.multiselect(key="rad_reg").set_value(["北區"]).run()
+    assert any("只能買全省" in e.value for e in at.error)
