@@ -143,7 +143,8 @@ def generate_html_preview(rows, days_cnt, start_dt, end_dt, c_name, tax_id, p_di
         # 每列照該月實際檔次分金額、專案價照付費列牌價分月（同 Excel，見 month_split.py）
         import month_split as _ms
         _plan = _ms.plan(rows, month_ranges, start_dt, total_days)
-        _budgets = _ms.month_amounts(budget, [p[3] for p in _plan])
+        import cart_paid as _cpd
+        _budgets = _cpd.month_budgets(budget, _plan)   # 手推車金額整筆算第一個月（12-23）
         _lists = _ms.month_amounts(total_list, [p[4] for p in _plan])
         _prods = _ms.month_amounts(prod or 0, [p[5] for p in _plan])
         for i, (m_start, m_end, rows_month, _ps, _ls, _dr) in enumerate(_plan):

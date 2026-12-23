@@ -1001,7 +1001,8 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
         # 專案價照付費列牌價分到各月（平台／各區走期不同時，沒檔次的月不分錢）；見 month_split.py
         import month_split as _ms
         _plan = _ms.plan(rows, month_ranges, start_dt, total_days)
-        _budgets = _ms.month_amounts(final_budget_val, [p[3] for p in _plan])
+        import cart_paid as _cpd
+        _budgets = _cpd.month_budgets(final_budget_val, _plan)   # 手推車金額整筆算第一個月（12-23）
         _prods = _ms.month_amounts(prod_cost or 0, [p[5] for p in _plan])
         _by_start = {p[0]: (p[2], _budgets[i], _prods[i]) for i, p in enumerate(_plan)}
 

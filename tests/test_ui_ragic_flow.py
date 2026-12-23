@@ -960,7 +960,7 @@ def test_健康視可以晚走():
     assert _rec(at)["snap"]["restore"].get("cb_hv") is True
 
 
-# 12-22：萬家福手推車（與創立配合）：搭贈只呈現價值；萬家福滿 75 萬可勾送 6 家
+# 萬家福手推車（與創立配合）：收費列每家填專案價、另加在總預算上（12-23）；萬家福滿 75 萬可勾送 600 台
 def test_萬家福手推車搭贈與滿額贈送():
     at = _app("一般CUE", temp_budget=1000000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 3, 31))
     at.checkbox(key="cb_cf").check().run()
@@ -969,6 +969,8 @@ def test_萬家福手推車搭贈與滿額贈送():
     at.checkbox(key="cb_cart").check().run()
     _ok(at)
     at.text_input(key="cart_store_0").input("台中店").run()
+    assert at.session_state["cart_net_0"] == 60000          # 專案價預設＝定價
+    at.number_input(key="cart_net_0").set_value(50000).run()
     at.checkbox(key="cart_gift").check().run()
     _ok(at)
     at.button(key="gen_save_btn").click().run()
@@ -980,12 +982,13 @@ def test_萬家福手推車搭贈與滿額贈送():
     vals = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
     assert vals.count("100台手推車") == 1 and "台中店" in vals
     assert "600台手推車" in vals and "XX店（共6家）" in vals   # 12-23：贈送店名都空白 → 合併一列
-    assert vals.count("搭贈") == 1 and vals.count("贈送") == 1
+    assert "搭贈" not in vals and vals.count("贈送") == 1   # 12-23：手推車沒有一般搭贈，收費列寫金額
+    assert 50000 in vals
     assert 360000 in vals
     assert any(isinstance(v, str) and "從上掛日開始起算共兩個月" in v for v in vals)
     assert any(isinstance(v, str) and "600台共製作一次" in v and "每月200台" in v for v in vals)
     assert not any(isinstance(v, str) and (v.startswith("0秒") or "、0秒" in v or " 0秒" in v) for v in vals)   # 手推車不算秒數
-    assert 1000000 in vals                                  # 專案價合計不變（手推車不佔預算）
+    assert 1050000 in vals                                  # 手推車金額另外加在總預算上
 
 
 # 12-23：贈送 600 台分兩家有店名 → 每日格子跨列合併（只製作一次）；跨月時整筆價值放第一個月

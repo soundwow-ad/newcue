@@ -9,7 +9,7 @@
 尾差給權重最大的那一份；各份加總＝實收。回傳新的 rows（複製），不改呼叫端的資料。
 """
 
-FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車搭贈
+FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車（收費列自帶專案價、贈送列寫贈送）
 
 
 def _num(v):
@@ -20,6 +20,8 @@ def apply(rows, total):
     if not rows or not _num(total):
         return rows
     out = [dict(r) for r in rows]
+    total = total - sum(int(r["pkg_display"]) for r in out   # 手推車收費列金額另加在總預算上（12-23），先扣掉
+                        if r.get("is_cart") and _num(r.get("pkg_display")))
     units = {}     # key -> [權重, [列 index], 欄位]
     for i, r in enumerate(out):
         if any(r.get(f) for f in FREE_FLAGS):

@@ -58,3 +58,13 @@ def test_html每列專案價加總等於合計():
     rows = [_row("全家廣播", 20, 62540), _row("新鮮視", 10, 93094)]
     html = generate_html_preview(rows, 10, s, e, "客戶", "1", "產品", "鉑霖", ["備註"], 155634, 131026, 124787, 0)
     assert "$50,144" in html and "$74,643" in html and "$124,787" in html
+
+
+def test_手推車收費列金額先扣掉再分():
+    rows = [
+        {"media": "全家廣播", "pkg_display": 300000, "rate_display": 300000},
+        {"media": "萬家福手推車", "is_cart": True, "pkg_display": 50000, "rate_display": 60000},
+        {"media": "萬家福手推車", "is_cart": True, "pkg_display": "贈送", "rate_display": 360000},
+    ]
+    out = rn.apply(rows, 300000 + 50000)
+    assert out[0]["pkg_display"] == 300000 and out[1]["pkg_display"] == 50000 and out[2]["pkg_display"] == "贈送"

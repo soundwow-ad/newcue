@@ -8,7 +8,7 @@
 import health_mix as hm
 import health_period as hp
 
-FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車搭贈
+FREE_FLAGS = ("is_rebate", "is_custom_bonus", "is_bonus_rebate", "is_bonus", "is_cart")   # is_cart：手推車（金額由 cart_paid.month_budgets 另算）
 
 
 def _num(v):
@@ -69,7 +69,8 @@ def split_rows(rows, day_offset, days_in_month, day_ratio):
                 paid_all += rate
                 paid_part += rate * ratio
     if not out:                        # 整月都沒檔次（如跳週的空檔月）：照舊全列出，表格不空白
-        out = [dict(r, schedule=r.get("schedule", [])[day_offset:day_offset + days_in_month]) for r in rows]
+        out = [dict(r, schedule=r.get("schedule", [])[day_offset:day_offset + days_in_month]) for r in rows
+               if not (r.get("is_cart") and day_offset)]   # 手推車只在第一個月
     list_share = list_part / list_all if list_all else day_ratio
     paid_share = paid_part / paid_all if paid_all else day_ratio
     return out, paid_share, list_share

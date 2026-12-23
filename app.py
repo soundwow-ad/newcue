@@ -1889,7 +1889,7 @@ def main():
         is_hv = col_cb4.checkbox("全民健康視", key="cb_hv", on_change=on_media_change,
                                  help="診所螢幕，以曝光次數計；和其他平台排在同一張 CUE。")
         is_cart = col_cb5.checkbox("萬家福手推車", key="cb_cart",
-                                   help="與創立配合：以店為單位（100／200 台），通常搭配萬家福專案搭贈、只呈現價值。")
+                                   help="與創立配合：以店為單位（100／200 台），每家填專案價、另外加在總預算上；萬家福滿 75 萬可送 600 台。")
 
         _plat_share_sync(_active_share_keys(), total_budget_input)   # % ｜ 金額擇一填（12-22）
         _plat_share_warn(_active_share_keys(), total_budget_input)
@@ -2115,20 +2115,27 @@ def main():
                 st.info("這裡需要至少一個門市平台（全家廣播／新鮮視／萬家福．樂家康）。"
                         + ("只交換健康視請在上方「交換內容」選「只有全民健康視」。" if is_barter_contract else "只排健康視請用「健康視單排」。"))
 
-        # 萬家福手推車（12-22，cart_media.py）：搭贈、只呈現價值，不分預算
+        # 萬家福手推車（12-22，cart_media.py）：每家填專案價、另加在總預算上（12-23 cart_paid.py）；滿 75 萬贈送（cart_gift.py）
         cart_cfg = None
         if is_cart:
             import cart_media as _cm
-            st.markdown("#### 🛒 萬家福手推車（搭贈，只呈現價值）")
+            st.markdown("#### 🛒 萬家福手推車")
             k1, k2 = st.columns(2)
-            k1.number_input("店數", 0, 30, step=1, key="cart_n", help="一間店 100 台起；店名還沒確定可空白，CUE 上顯示 XX店，之後再補。")
+            k1.number_input("店數（收費）", 0, 30, step=1, key="cart_n", help="一間店 100 台起；店名還沒確定可空白，CUE 上顯示 XX店，之後再補。只排滿額贈送就填 0。")
             k2.radio("執行月數（從上掛日起算）", _cm.MONTHS, key="cart_months", horizontal=True, format_func=lambda m: f"{m} 個月")
             _cart_stores = []
             for _i in range(int(st.session_state.get("cart_n") or 0)):
-                c1_, c2_ = st.columns([3, 1])
+                _auto = _cm.price(st.session_state.get(f"cart_qty_{_i}") or 100)   # 專案價預設＝定價；台數改了跟著改（手改過就不動）
+                if st.session_state.get(f"cart_net_{_i}") is None or st.session_state.get(f"cart_net_{_i}") == st.session_state.get(f"cart_netauto_{_i}"):
+                    st.session_state[f"cart_net_{_i}"] = _auto
+                st.session_state[f"cart_netauto_{_i}"] = _auto
+                c1_, c2_, c3_ = st.columns([3, 1, 2])
                 c1_.text_input(f"第 {_i + 1} 家店名", key=f"cart_store_{_i}", placeholder="可空白，之後補")
                 c2_.selectbox("台數", _cm.TIERS, key=f"cart_qty_{_i}", format_func=lambda q: f"{q} 台")
-                _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", st.session_state.get(f"cart_qty_{_i}") or 100))
+                c3_.number_input("專案價（未稅）", min_value=0, step=1000, key=f"cart_net_{_i}",
+                                 help=f"預設＝定價（每 100 台 {_cm.PRICE_PER_100:,}），可改。")
+                _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", st.session_state.get(f"cart_qty_{_i}") or 100,
+                                     st.session_state.get(f"cart_net_{_i}")))
             _cf_budget = total_budget_input * _plat_share("cf_share", _active_share_keys()) / 100.0 if is_cf else 0
             _cart_gift = []
             import cart_gift as _cg
@@ -2160,8 +2167,11 @@ def main():
             if _cart_stores or _cart_gift:
                 cart_cfg = {"stores": _cart_stores, "gift": _cart_gift, "months": st.session_state.get("cart_months") or 2,
                             "gift_months": st.session_state.get("cart_gift_months") or 3}
-                _cart_val = sum(_cm.price(c) for _s, c in _cart_stores + _cart_gift)
-                st.caption(f"價值（定價）${_cart_val:,}；專案價寫「搭贈」／「贈送」，不佔預算。")
+                _cart_val = sum(_cm.price(c) for _s, c, _n in _cart_stores) + sum(_cm.price(c) for _s, c in _cart_gift)
+                _cart_net = sum(int(_n or 0) for _s, _c, _n in _cart_stores)
+                st.caption(f"手推車定價 ${_cart_val:,}；收費專案價 ${_cart_net:,} 另外加在總預算上"
+                           f"（CUE 專案價合計＝{total_budget_input:,.0f}＋{_cart_net:,}）"
+                           + ("；滿額贈送寫「贈送」。" if _cart_gift else "。"))
             else:
                 st.caption("店數填 1 以上（或勾滿額贈送）才會排進 CUE。")
 
@@ -2427,10 +2437,12 @@ def main():
             if cart_cfg:
                 import cart_media as _cm
                 import cart_gift as _cg
-                _cart_rows = (_cm.make_rows(cart_cfg["stores"], cart_cfg["months"], total_days)
+                import cart_paid as _cpd
+                _cart_rows = (_cpd.make_rows(cart_cfg["stores"], cart_cfg["months"], total_days)
                               + _cg.make_rows(cart_cfg["gift"], cart_cfg.get("gift_months") or 3, total_days))
                 rows = rows + _cart_rows
                 total_list_accum += sum(r["rate_display"] for r in _cart_rows)
+                final_budget_val = final_budget_val + _cpd.paid_total(_cart_rows)   # 手推車金額另加在總預算上（12-23）
             prod_cost = prod_cost_input 
             vat = _round_half_up((final_budget_val + (prod_cost or 0)) * 0.05)   # 製作費也課稅（同簡易模式、鉑霖樣張）
             grand_total = final_budget_val + (prod_cost or 0) + vat
@@ -2466,7 +2478,7 @@ def main():
 
             # 顯示運算邏輯（含回饋檔次計算、主管額外回饋計算）
             render_logic_panel(logs, use_list_price_for_spots=is_barter_contract, rebate_logs=rebate_logs if not is_barter_contract else [], bonus_rebate_logs=bonus_rebate_logs)
-            _render_benefit_panel(rows_core, active_days, final_budget_val, start_date, end_date, grand_total, client_name, product_name)
+            _render_benefit_panel(rows_core, active_days, final_budget_val - (_cpd.paid_total(rows) if cart_cfg else 0), start_date, end_date, grand_total, client_name, product_name)
 
             st.markdown("---")
             st.subheader("📥 檔案下載區")
