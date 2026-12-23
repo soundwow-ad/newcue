@@ -19,6 +19,8 @@ def row_ratio(row, day_offset, days_in_month, day_ratio):
     """這列在本月佔全期的比例：有排程就看檔次，否則照天數。"""
     if hm.is_health(row):
         return hp.ratio(row, day_offset, days_in_month, day_ratio)   # 健康視有自己的走期時照走期內天數
+    if row.get("is_cart"):             # 手推車：整筆價值放第一個月，不照天數攤（12-23：避免出現 28,182 這種數字）
+        return 1.0 if day_offset == 0 else 0.0
     sch = row.get("schedule")
     if isinstance(sch, (list, tuple)):
         vals = [v for v in sch if _num(v)]
@@ -57,7 +59,7 @@ def split_rows(rows, day_offset, days_in_month, day_ratio):
             if _num(r.get(k)):
                 r2[k] = int(round(r[k] * ratio))
         hm.scale(r2, ratio)
-        if not _idle(r, r2):
+        if not _idle(r, r2) and not (r.get("is_cart") and ratio == 0):
             out.append(r2)
         rate = r.get("rate_display")
         if _num(rate):

@@ -544,6 +544,8 @@ DEFAULT_STATES = {
     "cb_cart": False,            # 萬家福手推車（12-22，cart_media.py）
     "cart_n": 1,
     "cart_months": 2,
+    "cart_gift_months": 3,       # 滿 75 萬贈 600 台（12-23，cart_gift.py）
+    "cart_gift_n": 6,
     "hv_share": 0,               # 健康視預算佔比
     "hv_sec": 15,
     "hv_days": "週一至週五",
@@ -571,7 +573,8 @@ DEFAULT_STATES = {
 _GENERAL_MEDIA_WIDGET_KEYS = ("cb_rad", "cb_fv", "cb_cf", "rad_nat", "rad_reg", "rad_sec", "rad_share",
                               "fv_nat", "fv_reg", "fv_sec", "fv_share", "cf_sec", "cf_share",
                               "rad_use_region_share", "fv_use_region_share", "cb_hv", "hv_sec", "hv_share", "hv_days",
-                              "rad_amt", "fv_amt", "cf_amt", "hv_amt", "cb_cart", "cart_n", "cart_months", "cart_gift")
+                              "rad_amt", "fv_amt", "cf_amt", "hv_amt", "cb_cart", "cart_n", "cart_months", "cart_gift",
+                              "cart_gift_months", "cart_gift_n")
 
 
 def _init_session_state():
@@ -2128,16 +2131,37 @@ def main():
                 _cart_stores.append((st.session_state.get(f"cart_store_{_i}") or "", st.session_state.get(f"cart_qty_{_i}") or 100))
             _cf_budget = total_budget_input * _plat_share("cf_share", _active_share_keys()) / 100.0 if is_cf else 0
             _cart_gift = []
+            import cart_gift as _cg
             if _cf_budget >= _cm.GIFT_THRESHOLD:
-                if st.checkbox(f"萬家福預算 {_cf_budget:,.0f} 已達 75 萬：送手推車 {_cm.GIFT_STORES} 家（{_cm.GIFT_STORES * 100} 台）", key="cart_gift"):
-                    for _i in range(_cm.GIFT_STORES):
-                        _cart_gift.append((st.text_input(f"贈送第 {_i + 1} 家店名", key=f"cart_gift_store_{_i}", placeholder="可空白，之後補"), 100))
+                if st.checkbox(f"萬家福預算 {_cf_budget:,.0f} 已達 75 萬：送手推車 {_cg.TOTAL} 台（只製作一次）", key="cart_gift"):
+                    g1, g2 = st.columns(2)
+                    g1.radio("贈送執行月數（從上掛日起算）", _cg.MONTHS, key="cart_gift_months", horizontal=True,
+                             format_func=lambda m: f"{m} 個月", help="原 75 萬走三個月＝每月 200 台（2 間）；客戶要一或兩個月做完也可以。")
+                    g2.number_input("分幾家店", 1, _cg.MAX_STORES, step=1, key="cart_gift_n",
+                                    help="六家各 100 台，或一家 600 台都可以；店名都空白時 CUE 合併成一列。")
+                    _gn = int(st.session_state.get("cart_gift_n") or _cg.MAX_STORES)
+                    if st.session_state.get("cart_gift_nprev") != _gn:      # 店數一改，台數重新平分
+                        for _i, _q in enumerate(_cg.even_split(_gn)):
+                            st.session_state[f"cart_gift_qty_{_i}"] = _q
+                        st.session_state["cart_gift_nprev"] = _gn
+                    for _i in range(_gn):
+                        c1_, c2_ = st.columns([3, 1])
+                        c1_.text_input(f"贈送第 {_i + 1} 家店名", key=f"cart_gift_store_{_i}", placeholder="可空白，之後補")
+                        c2_.selectbox("台數", _cg.QTY_OPTIONS, key=f"cart_gift_qty_{_i}", format_func=lambda q: f"{q} 台")
+                        _cart_gift.append((st.session_state.get(f"cart_gift_store_{_i}") or "", st.session_state.get(f"cart_gift_qty_{_i}") or 100))
+                    _gsum = sum(q for _s, q in _cart_gift)
+                    _gm = int(st.session_state.get("cart_gift_months") or _cg.DEFAULT_MONTHS)
+                    if _gsum != _cg.TOTAL:
+                        st.warning(f"贈送台數合計 {_gsum} 台，應為 {_cg.TOTAL} 台。")
+                    else:
+                        st.caption(f"共 {_cg.TOTAL} 台、製作一次" + (f"，每月 {_cg.TOTAL // _gm} 台" if _gm > 1 else "，一個月內執行完畢") + "。")
             else:
-                st.caption(f"萬家福．樂家康預算達 75 萬可送手推車 {_cm.GIFT_STORES} 家（{_cm.GIFT_STORES * 100} 台）；目前 {_cf_budget:,.0f}。")
+                st.caption(f"萬家福．樂家康預算達 75 萬可送手推車 {_cg.TOTAL} 台；目前 {_cf_budget:,.0f}。")
             if _cart_stores or _cart_gift:
-                cart_cfg = {"stores": _cart_stores, "gift": _cart_gift, "months": st.session_state.get("cart_months") or 2}
+                cart_cfg = {"stores": _cart_stores, "gift": _cart_gift, "months": st.session_state.get("cart_months") or 2,
+                            "gift_months": st.session_state.get("cart_gift_months") or 3}
                 _cart_val = sum(_cm.price(c) for _s, c in _cart_stores + _cart_gift)
-                st.caption(f"共 {len(_cart_stores) + len(_cart_gift)} 家，價值（定價）${_cart_val:,}；專案價寫「搭贈」／「贈送」，不佔預算。")
+                st.caption(f"價值（定價）${_cart_val:,}；專案價寫「搭贈」／「贈送」，不佔預算。")
             else:
                 st.caption("店數填 1 以上（或勾滿額贈送）才會排進 CUE。")
 
@@ -2402,7 +2426,9 @@ def main():
                 total_list_accum += _hv_row["rate_display"]
             if cart_cfg:
                 import cart_media as _cm
-                _cart_rows = _cm.make_rows(cart_cfg["stores"], cart_cfg["months"], total_days, cart_cfg["gift"])
+                import cart_gift as _cg
+                _cart_rows = (_cm.make_rows(cart_cfg["stores"], cart_cfg["months"], total_days)
+                              + _cg.make_rows(cart_cfg["gift"], cart_cfg.get("gift_months") or 3, total_days))
                 rows = rows + _cart_rows
                 total_list_accum += sum(r["rate_display"] for r in _cart_rows)
             prod_cost = prod_cost_input 

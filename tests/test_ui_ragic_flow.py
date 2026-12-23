@@ -978,11 +978,45 @@ def test_萬家福手推車搭贈與滿額贈送():
                 if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
     ws = load_workbook(io.BytesIO(xlsx)).active
     vals = [c.value for row in ws.iter_rows() for c in row if c.value is not None]
-    assert vals.count("100台手推車") == 7 and "台中店" in vals and vals.count("XX店") == 6
-    assert vals.count("搭贈") == 1 and vals.count("贈送") == 6
+    assert vals.count("100台手推車") == 1 and "台中店" in vals
+    assert "600台手推車" in vals and "XX店（共6家）" in vals   # 12-23：贈送店名都空白 → 合併一列
+    assert vals.count("搭贈") == 1 and vals.count("贈送") == 1
+    assert 360000 in vals
     assert any(isinstance(v, str) and "從上掛日開始起算共兩個月" in v for v in vals)
+    assert any(isinstance(v, str) and "600台共製作一次" in v and "每月200台" in v for v in vals)
     assert not any(isinstance(v, str) and (v.startswith("0秒") or "、0秒" in v or " 0秒" in v) for v in vals)   # 手推車不算秒數
     assert 1000000 in vals                                  # 專案價合計不變（手推車不佔預算）
+
+
+# 12-23：贈送 600 台分兩家有店名 → 每日格子跨列合併（只製作一次）；跨月時整筆價值放第一個月
+def test_萬家福手推車贈送分店跨月():
+    at = _app("一般CUE", temp_budget=1000000, temp_start_date=date(2027, 3, 1), temp_end_date=date(2027, 4, 30))
+    at.checkbox(key="cb_cf").check().run()
+    at.text_input(key="rad_amt").input("250000").run()
+    at.text_input(key="cf_amt").input("75萬").run()
+    at.checkbox(key="cb_cart").check().run()
+    at.number_input(key="cart_n").set_value(0).run()
+    at.checkbox(key="cart_gift").check().run()
+    at.number_input(key="cart_gift_n").set_value(2).run()
+    at.radio(key="cart_gift_months").set_value(2).run()
+    assert at.session_state["cart_gift_qty_0"] == 300 and at.session_state["cart_gift_qty_1"] == 300
+    at.text_input(key="cart_gift_store_0").input("台中店").run()
+    at.text_input(key="cart_gift_store_1").input("板橋店").run()
+    _ok(at)
+    at.button(key="gen_save_btn").click().run()
+    _ok(at)
+    files = at.session_state["gen_save_dl_files"]
+    xlsx = next(v for v in (files.values() if isinstance(files, dict) else files)
+                if isinstance(v, (tuple, list)) and len(v) >= 2 and str(v[0]).endswith(".xlsx"))[1]
+    wb = load_workbook(io.BytesIO(xlsx))
+    ws1, ws2 = wb.worksheets[0], wb.worksheets[1]
+    cells = {c.value: c for row in ws1.iter_rows() for c in row if c.value is not None}
+    assert "台中店" in cells and "板橋店" in cells and 180000 in cells
+    r0, r1 = cells["台中店"].row, cells["板橋店"].row
+    txt = next(c for row in ws1.iter_rows() for c in row if isinstance(c.value, str) and "共製作一次" in c.value)
+    rng = next(m for m in ws1.merged_cells.ranges if m.min_row == txt.row and m.min_col == txt.column)
+    assert rng.min_row == r0 and rng.max_row == r1
+    assert not any(isinstance(c.value, str) and "手推車" in c.value for row in ws2.iter_rows() for c in row)
 
 
 # 12-22：跨月可選依走期起日每滿一個月分段（1/25～3/14 → 1/25～2/24、2/25～3/14）

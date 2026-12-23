@@ -75,7 +75,9 @@ def patch_excel_row(ws, row, first_day_col, ndays, spots_col, r, font=None):
     import health_period as hp
     off, ndays = hp.span(r, ndays)
     first_day_col += off
-    if ndays > 0:
+    if ndays > 0 and r.get("cart_merge_up") and _merge_up(ws, row, first_day_col, first_day_col + ndays - 1):
+        pass                             # 手推車贈送多店：與上一列合併成一格（600 台只製作一次）
+    elif ndays > 0:
         c = ws.cell(row, first_day_col)
         c.value = r.get("days_text") or ""
         if font is not None:
@@ -92,6 +94,17 @@ def patch_excel_row(ws, row, first_day_col, ndays, spots_col, r, font=None):
     s.alignment = Alignment(horizontal="center", vertical="center")
 
 
+def _merge_up(ws, row, c0, c1):
+    """把本列 c0～c1 併進上一列同欄位的合併格；找不到上一列的合併格就回 False（照單列寫）。"""
+    for rng in list(ws.merged_cells.ranges):
+        if rng.min_col == c0 and rng.max_col == c1 and rng.max_row == row - 1:
+            top = rng.min_row
+            ws.unmerge_cells(str(rng))
+            ws.merge_cells(start_row=top, start_column=c0, end_row=row, end_column=c1)
+            return True
+    return False
+
+
 def html_cells(r, ndays):
     """HTML：每日格子合併一格＋檔次格（取代原本逐日 td 與合計 td）。"""
     from utils import html_escape
@@ -100,8 +113,11 @@ def html_cells(r, ndays):
     off, n = hp.span(r, int(ndays))
     if n <= 0:
         cells = "<td></td>" * total
+    elif r.get("cart_merge_up"):        # 手推車贈送多店：上一列的合併格已 rowspan 蓋住
+        cells = "<td></td>" * off + "<td></td>" * (total - off - n)
     else:
+        rs = f" rowspan='{int(r['cart_block'])}'" if int(r.get("cart_block") or 1) > 1 else ""
         cells = ("<td></td>" * off
-                 + f"<td colspan='{n}' style='text-align:center'>{html_escape(r.get('days_text') or '')}</td>"
+                 + f"<td colspan='{n}'{rs} style='text-align:center'>{html_escape(r.get('days_text') or '')}</td>"
                  + "<td></td>" * (total - off - n))
     return cells + f"<td style='font-weight:bold; background-color:#f0f0f0;'>{spots_text(r)}</td></tr>"
