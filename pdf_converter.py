@@ -39,7 +39,13 @@ def find_soffice_path():
 
 @st.cache_data(show_spinner="正在下載 Logo...", ttl=3600)
 def get_cloud_logo_bytes():
-    """下載鉑霖 Logo 圖片檔 (快取 1 小時)。"""
+    """鉑霖 Logo：先讀隨程式打包的圖，沒有才從 Drive 下載 (快取 1 小時)。
+    只靠 Drive 時，連不到或檔案權限改掉，CUE 會默默少 Logo。"""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "logo_bolin.png"), "rb") as f:
+            return f.read()
+    except OSError:
+        pass
     try:
         response = requests.get(BOLIN_LOGO_URL, timeout=10)
         return response.content if response.status_code == 200 else None
