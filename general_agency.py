@@ -21,6 +21,17 @@ _FV_LABELS = {
     "凱絡": ("全台 全家便利商店\n(新鮮視)", "全省\n全家便利商店"),
 }
 FREE_FLAGS = row_net.FREE_FLAGS
+AGENCY_PRICED = ("全家廣播", "家樂福")   # 代理商價格表只有全家企頻、萬家福；新鮮視沿用一般CUE 定價
+
+
+def _agency_pricing():
+    """代理商牌價（設定檔 AgencyPricing 分頁）；讀不到用 config 內建表。"""
+    try:
+        import config
+        from data_loader import load_agency_pricing_from_cloud
+        return load_agency_pricing_from_cloud(config.GSHEET_SHARE_URL)
+    except Exception:
+        return None
 
 
 def _num(v):
@@ -115,6 +126,7 @@ def build_model(agency, rows, total_net, start_date, end_date, client_name="", p
                 g["list_total"] += int(orig["rate_display"])
             if not free and _num(r.get("pkg_display")):
                 g["net"] += int(r["pkg_display"])
+    pricing = _agency_pricing()
     out_sheets = []
     for i, key in enumerate(order):
         sh = sheets[key]
@@ -129,12 +141,15 @@ def build_model(agency, rows, total_net, start_date, end_date, client_name="", p
                 net_disp = g["net"]
                 net_sum += g["net"]
             list_per = int(round(g["list_total"] / spots)) if spots and g["list_total"] else 0
+            if key[0] in AGENCY_PRICED:        # 12-23 Jonathan：定價照代理商牌價（同代理商CUE），專案價照一般CUE
+                list_per = ac.get_agency_list_price(agency, PLATFORM[key[0]], g["seconds"], pricing)
+                g["list_total"] = 0 if g["kind"] in (ac.KIND_SUPER, ac.KIND_SUPER_REBATE) else list_per * spots
             show_label = g["media_label"] if (k == 0 or key[0] == "家樂福") else ""
             row = ac._new_row(g["kind"], show_label, g["region_label"], g["daypart"], g["seconds"], spots,
                               g["schedule"], list_per=list_per, list_total=g["list_total"],
                               market_per=list_per, uni_per=list_per, uni_total=g["list_total"],
                               net_display=net_disp, material=g["material"])
-            row["list_per"] = list_per if (list_per and list_per * spots == g["list_total"]) else 0
+            row["list_per"] = list_per if (key[0] in AGENCY_PRICED or (list_per and list_per * spots == g["list_total"])) else 0
             if g["kind"] == ac.KIND_SUPER:
                 row["uni_show"] = ""                       # 超市計價於量販
             else:
