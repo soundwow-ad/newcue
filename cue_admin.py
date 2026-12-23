@@ -133,6 +133,7 @@ def render_manage():
             continue
         rows.append((r, s, row))
     if not rows:
+        ragic_ui.show_invoice_msgs("adm_inv")
         st.caption("沒有符合的存檔。")
         return
     st.dataframe([x[2] for x in rows], hide_index=True, use_container_width=True,
@@ -145,6 +146,8 @@ def render_manage():
             st.caption(f"v{h['v']}｜{h['at']}｜{h['by']}：" + "；".join(h.get("changes", [])))
     if snap.get("booking"):
         _files_box(rec, snap)
+        _invoice_box(rec, snap)
+    ragic_ui.show_invoice_msgs("adm_inv")   # 剛送出的那份沒被選到時才會還在
     if reviewer and (snap.get("gift") or {}).get("status") == "待核准":
         _gift_box(rec, snap)
     b1, _b2 = st.columns(2)
@@ -184,6 +187,35 @@ def _files_box(rec, snap):
             cols[i].download_button(f"⬇️ {label}", data, file_name=name, key=f"adm_file_dl_{i}")
         if not cache[ck]:
             st.caption("這筆沒有附件。")
+
+
+def _invoice_box(rec, snap):
+    """發票申請單狀態與單獨重送（CUE Excel、回簽檔用存檔時附在 Ragic 的）。"""
+    from config import RAGIC_MAP
+    from ragic_booking import cue2
+    url, key = ragic_ui._ragic_conn()
+    if (st.session_state.get("adm_inv") or {}).get("rid") == rec["_ragicId"]:
+        st.session_state.pop("adm_inv")   # 下面就會顯示同一份結果，不重複
+
+    def saver(fn):
+        new = ragic_ui.json_copy(snap)
+        fn(new)
+        r = cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, cs.legacy_part(cue2.details_of(rec)))},
+                             rid=rec["_ragicId"])
+        if r.ok:
+            ragic_ui.all_saved.clear()
+            st.cache_data.clear()
+        return r
+
+    def load():
+        out = {}
+        for k, fid in (("cue", RAGIC_MAP["file_xls"]), ("sign", ragic_ui.SIGNBACK_FIELD)):
+            val = rec.get(fid)
+            val = val[0] if isinstance(val, list) and val else val
+            if val:
+                out[k] = (val.split("@", 1)[-1], cue2.download_file(url, key, val))
+        return out
+    ragic_ui.render_invoice_apply(snap, "adm", saver, load)
 
 
 def _gift_box(rec, snap):
@@ -253,6 +285,8 @@ def _submit_box(rec, snap):
     cs.mark_booked(final, u.get("name", ""), od["params"], {"cue_id": res.get("cue_id", ""),
                                                              "orders": res.get("orders", []),
                                                              "at": ragic_ui.datetime_now(), "by": u.get("name", "")})
+    if res.get("invoice_apply"):
+        final["invoice_apply"] = res["invoice_apply"]
     up = {}
     if od["signback"]:
         final["review"]["signback"] = od["signback"].name
@@ -264,6 +298,8 @@ def _submit_box(rec, snap):
     ragic_ui.all_saved.clear()
     st.session_state["adm_msg"] = (f"✅ {reg.display_no(final)} 已送出訂檔：CUE號 {final['booking'].get('cue_id')}"
                                    + (f"。⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）" if res.get("warning") else ""))
+    if final.get("invoice_apply"):
+        st.session_state["adm_inv"] = dict(final["invoice_apply"], rid=rec["_ragicId"])
     st.rerun()
 
 

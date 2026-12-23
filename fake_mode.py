@@ -8,7 +8,7 @@ URL = "https://ap16.ragic.com/soundwow/cue/2"   # 會被 fake_ragic 攔截，不
 REVIEWER = "boss@fake.test"
 OVERRIDES = {
     "RAGIC_API_KEY": KEY, "RAGIC_URL": URL, "RAGIC_REVIEWERS": REVIEWER,
-    "RAGIC_WRITE_ENABLED": "true", "RAGIC_BOOKING_ENABLED": "true", "RAGIC_SALES_CAN_BOOK": "true",
+    "RAGIC_WRITE_ENABLED": "true", "RAGIC_BOOKING_ENABLED": "true", "RAGIC_INVOICE_ENABLED": "true", "RAGIC_SALES_CAN_BOOK": "true",
     "RAGIC_TEST_MODE": "false",                            # 不套每月 15 筆上限
     "MAIL_USER": "", "MAIL_PASSWORD": "", "MAIL_TO": "",   # 測試不寄信
 }

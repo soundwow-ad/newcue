@@ -21,6 +21,7 @@ import requests
 import config
 import fake_mode
 from ragic_booking import fields as rf
+from ragic_booking.invoice_apply import FORM_INVOICE, InvF
 from ragic_booking.test_log import FORM_TEST_LOG, LogF
 
 FAKE_KEY = fake_mode.KEY
@@ -80,12 +81,13 @@ LABELS = {
     rf.FORM_CUE_APPLY: _labels(rf.CueApplyF),
     rf.FORM_CUSTOMER: _labels(rf.CustomerF, rf.CustomerWriteF),
     FORM_TEST_LOG: _labels(LogF),
+    FORM_INVOICE: _labels(InvF),
 }
 _O = rf.OrderF
 _SUB_OF = {fid: sub for prefix, sub in (("收入_", _O.SUB_INCOME), ("素材_", _O.SUB_MATERIAL), ("需求_", _O.SUB_NEED))
            for name, fid in vars(_O).items() if name.startswith(prefix)}
 _MULTI = {_O.客服, _O.文案, _O.通知個人, _O.平台, _O.電台, _O.CUE表秒數, rf.CueApplyF.業務成交,
-          rf.CustomerWriteF.客服, rf.CustomerWriteF.付款方式, rf.CustomerWriteF.業務}
+          rf.CustomerWriteF.客服, rf.CustomerWriteF.付款方式, rf.CustomerWriteF.業務, InvF.平台}
 
 
 class _Store:
@@ -94,6 +96,7 @@ class _Store:
 
     def reset(self):
         self.forms = {}      # {表單: {rid: {欄位ID: 值}}}
+        self.failed = set()  # 已故意失敗過一次的訂檔單號（測試重送用）
         self.files = {}      # {"hash@檔名": bytes}
         self.rid = itertools.count(1)
         self.sub = itertools.count(1)
@@ -200,6 +203,8 @@ def _missing(form, rec):
         C = rf.CustomerWriteF
         need = {n: getattr(C, n) for n, _h in rf.REQUIRED_CUSTOMER_HARD}
         need["工商登記公示資料"] = C.工商登記公示資料
+    elif form == FORM_INVOICE:
+        need = {n: getattr(InvF, n) for n in ("申請人", "訂檔單號", "開立發票資料", "開立公司", "開立發票頭抬頭", "開立發票統編", "發票開立日")}
     else:
         need = {}
     return [n for n, fid in need.items() if rec.get(fid) in (None, "", [])]
@@ -249,8 +254,22 @@ def _derive(form, rec, new):
         rec[_O.所有平台] = ",".join(dict.fromkeys(str(r.get(_O.收入_平台細項, "")) for r in rows))
 
 
+def _derive_invoice(rec):
+    """發票申請單：自動單號、開始簽核；儲存後把開立日回寫到訂檔「發票開立日」（12-23 對照真單據）。"""
+    rec["單號"] = _next_no(FORM_INVOICE, "單號", _now().strftime("TC-%Y%m%d-"), 3)
+    rec["簽核狀態"] = "P"
+    _find(rf.FORM_ORDER, _O.訂檔單號, rec[InvF.訂檔單號])["發票開立日"] = rec[InvF.發票開立日]
+
+
 def _write(form, rid, data, files, js):
     main, subs = _parse_body(data, files, js)
+    if form == FORM_INVOICE and not rid:
+        no = str(main.get(InvF.訂檔單號, ""))
+        if "測試失敗" in str(main.get(InvF.備註, "")) and no not in STORE.failed:   # 備註寫「測試失敗」＝第一次故意失敗，可試重送
+            STORE.failed.add(no)
+            return {"status": "ERROR", "code": 500, "msg": "（假 Ragic）故意失敗一次，請按重送"}
+        if not _find(rf.FORM_ORDER, _O.訂檔單號, no):
+            return {"status": "INVALID", "code": 303, "msg": f"（假 Ragic）沒有訂檔單號 {no}"}
     if rid:
         rec = STORE.forms.get(form, {}).get(rid)
         if rec is None:
@@ -265,6 +284,8 @@ def _write(form, rid, data, files, js):
             return {"status": "INVALID", "code": 303, "msg": "（假 Ragic）必填欄位未填：" + "、".join(miss)}
     _merge_subs(rec, subs)
     _derive(form, rec, not rid)
+    if form == FORM_INVOICE and not rid:
+        _derive_invoice(rec)
     if not rid:
         rid = STORE.put(form, rec)
     if form == rf.FORM_CUE_APPLY and not rec.get(rf.CueApplyF.Cue表模擬編號):   # 10-21 實測：回 ERROR 但紀錄已建立

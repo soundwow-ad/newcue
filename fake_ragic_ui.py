@@ -5,7 +5,7 @@ import streamlit as st
 import fake_ragic as fr
 from ragic_booking import fields as rf
 
-FORMS = [("訂檔", rf.FORM_ORDER), ("CUE號申請", rf.FORM_CUE_APPLY), ("CUE 存檔", fr.FORM_CUE), ("客戶", rf.FORM_CUSTOMER)]
+FORMS = [("訂檔", rf.FORM_ORDER), ("發票申請單", fr.FORM_INVOICE), ("CUE號申請", rf.FORM_CUE_APPLY), ("CUE 存檔", fr.FORM_CUE), ("客戶", rf.FORM_CUSTOMER)]
 
 
 def _unlocked(u):
@@ -43,7 +43,7 @@ _SUB_NAME = {f"_subtable_{rf.OrderF.SUB_INCOME}": "收入相關資訊", f"_subta
 
 def render_banner():
     """頁首：提醒是假資料＋檢視收到的內容。"""
-    st.warning("🧪 **測試模式**：客戶、CUE號、訂檔都是假的，不會進公司 Ragic；重新啟動後清空。請勿在這裡做要給客戶的 CUE。")
+    st.warning("🧪 **測試模式**：客戶、CUE號、訂檔、發票申請單都是假的，不會進公司 Ragic；重新啟動後清空。請勿在這裡做要給客戶的 CUE。")
     with st.expander("🔎 看假 Ragic 收到什麼", expanded=False):
         name = st.radio("表單", [n for n, _f in FORMS], horizontal=True, key="fake_view_form")
         form = dict(FORMS)[name]
@@ -53,7 +53,7 @@ def render_banner():
         elif form == fr.FORM_CUE:
             st.caption(f"共 {len(rids)} 筆存檔；內容請到「📁 CUE 管理」看。")
         else:
-            title = {rf.FORM_ORDER: ("訂檔單號", "CUE", "客戶"), rf.FORM_CUE_APPLY: ("CUE號", "客戶名稱", "產品名稱"),
+            title = {rf.FORM_ORDER: ("訂檔單號", "CUE", "客戶"), fr.FORM_INVOICE: ("單號", "訂檔單號", "開立發票頭抬頭"), rf.FORM_CUE_APPLY: ("CUE號", "客戶名稱", "產品名稱"),
                      rf.FORM_CUSTOMER: ("客戶編號", "客戶名稱", "產品名稱")}[form]
             data = {r: _flat(form, r) for r in rids}
             rid = st.selectbox("選一筆", rids, key=f"fake_view_{form}",

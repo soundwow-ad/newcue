@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """發票申請預覽：把 🧾 發票資訊畫成仿 Ragic「發票申請單-V3」，讓送出的人再核對一次（Danny 2026-12-23）。
 
-純函式（不依賴 streamlit）。發票申請單由程式建立在第 5 階段，目前只預覽。
+純函式（不依賴 streamlit）。真正建單在 ragic_booking/invoice_apply.py，張數與內容都取自這裡的 forms()。
 """
 from html import escape
 

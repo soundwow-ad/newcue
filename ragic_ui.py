@@ -625,6 +625,11 @@ def booking_enabled():
     return str(_secret("RAGIC_BOOKING_ENABLED", "")).strip().lower() in ("1", "true", "yes")
 
 
+def invoice_enabled():
+    """送出訂檔後是否接著建立發票申請單（正式表單，財務會直接看到，預設關閉）。"""
+    return booking_enabled() and str(_secret("RAGIC_INVOICE_ENABLED", "")).strip().lower() in ("1", "true", "yes")
+
+
 def test_mode():
     """測試期：程式申請的 CUE號／訂檔都記到 cue/6、訂檔需求說明加測試標記、每月 CUE號有上限。
     預設開；正式上線時 Secrets RAGIC_TEST_MODE="false" 關掉。"""
@@ -749,6 +754,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         st.warning(f"⚠️ 內容已修改，尚未存檔（Ragic 上目前是 v{pv}）")
     elif st.session_state.get(msg_key):
         st.success(st.session_state[msg_key])
+        show_invoice_msgs(msg_key + "_inv")
     if linked:
         _status_line(lsnap)
 
@@ -871,6 +877,8 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         else:
             cs.mark_booked(final, u["name"], od["params"], {"cue_id": res.get("cue_id", ""), "orders": res.get("orders", []),
                                                             "at": datetime_now(), "by": u["name"]})
+            if res.get("invoice_apply"):
+                final["invoice_apply"] = res["invoice_apply"]
             if res.get("warning"):
                 fail_msg = (f"✅ 已送出訂檔：CUE號 {res.get('cue_id', '')}。"
                             f"⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）")
@@ -893,6 +901,8 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
                                              + (f"，已送出訂檔：CUE號 {final['booking'].get('cue_id')}"
                                                 if do_book else "，可下載"))
     st.session_state[msg_key] += _notify_gift_request(final, prev)
+    if do_book and final.get("invoice_apply"):
+        st.session_state[msg_key + "_inv"] = final["invoice_apply"]
     all_saved.clear()
     st.cache_data.clear()
     st.rerun()
@@ -975,9 +985,80 @@ def _book(snap, od, files_d, rid=None, signback_bytes=None, serial=""):
             res = oc.update_booking(snap, orders, booking=snap["booking"], attachments={"all": att}, applicant=applicant)
         else:
             res = oc.submit_booking(snap, orders, applicant=applicant, attachments={"all": att}, serial=serial)
+        if res.get("ok") and invoice_enabled():   # 訂檔全部完成才送發票；失敗不影響訂檔，可單獨重送
+            res["invoice_apply"] = _apply_invoices(dict(snap, booking={"orders": res.get("orders") or []}), p.get("公司") or "",
+                                                   {"cue": att.get(rf.OrderF.訂檔CUE表), "sign": att.get(rf.OrderF.客戶回簽檔)})
     if test_mode():
         _log_test_orders(res)
     return res
+
+
+def _apply_invoices(snap, company, files):
+    from ragic_booking import invoice_apply as ia
+    from ragic_booking import test_log
+    try:
+        return ia.apply_all(snap, applicant=(current_user() or {}).get("name", "") or reg_owner_name(snap), files=files,
+                            order_company=company, remark_mark=test_log.TEST_MARK if test_mode() else "", at=datetime_now())
+    except Exception as e:  # noqa: BLE001  訂檔已建立，發票出錯不能讓整個流程中斷（會漏記訂檔）
+        return {"forms": (snap.get("invoice_apply") or {}).get("forms") or [], "error": f"程式錯誤 {e}", "at": datetime_now(), "by": ""}
+
+
+def show_invoice_msgs(key):
+    """送出訂檔後（下一輪畫面）顯示發票申請結果；失敗用紅框，不混在訂檔成功的綠框裡。"""
+    from ragic_booking import invoice_apply as ia
+    ap = st.session_state.pop(key, None)
+    for kind, text in ia.messages(ap):
+        getattr(st, kind)(text)
+    if (ap or {}).get("error"):
+        st.caption("重送：到「📁 CUE 管理」選這份 CUE，按「🧾 送出發票申請」。")
+
+
+def render_invoice_apply(snap, key_prefix, saver, load_files):
+    """已訂檔的 CUE：發票申請單狀態；沒完成的可單獨重送（不重建訂檔）。load_files()＝{"cue": (檔名, bytes), "sign": ...}。"""
+    import os
+    import tempfile
+
+    from ragic_booking import invoice_apply as ia
+    if not snap.get("booking") or (snap["booking"] or {}).get("partial"):
+        return
+    st.markdown("#### 🧾 發票申請單")
+    company = ((snap.get("review") or {}).get("params") or {}).get("公司") or ""
+    ap = snap.get("invoice_apply") or {}
+    old = ia.stale(snap, company)
+    for kind, text in ia.messages(dict(ap, error=old or ap.get("error"))):
+        getattr(st, kind)(text)
+    if old:
+        return
+    n = ia.pending(snap, company)
+    if not n:
+        if not ap.get("forms"):
+            st.caption("這份沒有要開的發票（金額為 0）。")
+        return
+    if not invoice_enabled():
+        st.caption(f"系統沒有開放建立發票申請單，請到 Ragic 申請（{n} 張）。")
+        return
+    import cue_store as cs
+    block = ([] if write_enabled() else ["乾跑模式"]) + ([] if can_book() else [BOOK_DENIED]) + ia.missing(snap, company) \
+        + (["CUE 有異動還沒更新訂檔"] if cs.status_of(snap) != cs.BOOKED else [])
+    if block:
+        st.caption("⚠️ 還不能送發票申請，尚缺：" + "、".join(block))
+    if not st.button(f"🧾 送出發票申請（還有 {n} 張）", key=f"{key_prefix}_inv_send", disabled=bool(block),
+                     help="只建立發票申請單，不會重建訂檔；已建好的不會重複。"):
+        return
+    with st.spinner("建立發票申請單中…"), tempfile.TemporaryDirectory() as td:
+        paths = {}
+        for k, got in (load_files() or {}).items():
+            if got and got[1]:
+                os.makedirs(os.path.join(td, k), exist_ok=True)
+                paths[k] = os.path.join(td, k, os.path.basename(got[0]))
+                with open(paths[k], "wb") as f:
+                    f.write(got[1])
+        ap = _apply_invoices(snap, company, paths)
+    r = saver(lambda s: s.__setitem__("invoice_apply", ap))
+    if not r.ok:   # 沒記到也不會重複：下次重送會先查 Ragic，內容相同就沿用
+        st.error(f"發票申請已送出，但回寫存檔失敗：{r.error}。請再按一次，已建立的不會重複。")
+        return
+    st.rerun()
 
 
 def _log_test_orders(res):
@@ -1155,7 +1236,8 @@ def _invoice_preview(snap, orders, signback):
     hint = ii.amount_hint(snap, ii.input_of(snap))
     if hint and not gaps:
         st.info("💡 " + hint)
-    st.caption("要改請到「🧾 發票資訊」。系統目前還不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。")
+    st.caption("要改請到「🧾 發票資訊」。" + ("送出訂檔後，系統會照這裡建立發票申請單（0 元的不建）。" if invoice_enabled()
+               else "系統目前不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。"))
     st.html(ip.invoice_html(snap, orders, applicant=(current_user() or {}).get("name", ""),
                             sign=getattr(signback, "name", signback) or ""))
 
@@ -1674,7 +1756,11 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
             st.markdown("**🧾 發票申請**")
             _invoice_preview(snap, orders, sign or (prev_review or {}).get("signback"))
         miss = oc.missing(snap, orders)
-        missing = list(dict.fromkeys(miss["CUE號申請"] + miss["訂檔"] + ii.missing(snap, inv)))
+        inv_blank = []
+        if invoice_enabled() and orders:
+            from ragic_booking import invoice_apply as ia
+            inv_blank = ia.blanks(snap, orders[0].公司)
+        missing = list(dict.fromkeys(miss["CUE號申請"] + miss["訂檔"] + ii.missing(snap, inv) + inv_blank))
         gap = ii.order_gap(snap, orders, inv)
         if gap:
             st.warning("⚠️ " + gap)
