@@ -254,7 +254,7 @@ def _book(at, prefix):
     btn = at.button(key=f"{prefix}_submit")
     assert not btn.disabled, btn.help
     btn.click().run()
-    _after_rerun(at, f"{prefix}_au_reason")
+    _after_rerun(at)
     _ok(at)
 
 
@@ -434,7 +434,7 @@ def test_order_panel_inline_customer_and_fields():
     btn = at.button(key="simple_save_submit")
     assert not btn.disabled, btn.help                                          # 收款日期取付款兌現日 115.12.31
     btn.click().run()
-    _after_rerun(at, "simple_save_au_reason")
+    _after_rerun(at)
     _ok(at)
     import cue_store as cs
     p = cs.from_jsonable(_rec(at)["snap"]["review"]["params"])
@@ -444,7 +444,7 @@ def test_order_panel_inline_customer_and_fields():
     assert p["現折"] == "0.05" and p["文案"] == ["無"]
 
 
-def test_ops_bonus_mark_and_audit_reject():
+def test_ops_bonus_mark_and_rebook():
     at = _app("專案CUE", ragic_customer=CUSTOMER, fp_client="客戶甲", _fake_sign=True)
     _book(at, "fp_save")
     no = _rec(at)["snap"]["save_no"]
@@ -457,18 +457,15 @@ def test_ops_bonus_mark_and_audit_reject():
     _after_rerun(at)
     _enable_bonus(at, "fp_")
     at.button(key="fp_save_btn").click().run()
-    _after_rerun(at, "fp_save_au_reason")
+    _after_rerun(at)
     snap = _rec(at)["snap"]
     assert snap["ops"]["by"] == BOSS["name"] and snap["save_no"] == no and snap["owner"]["email"] == "a@x.com"
     assert snap["history"][-1]["changes"][0] == "【營運加贈】"
-    # 每次送出都要主管審核：送出更新後回到待審，主管退回
+    # 送出更新就完成，沒有審核步驟
     _book(at, "fp_save")
-    assert _rec(at)["snap"]["audit"]["result"] == "待審"
-    at.text_input(key="fp_save_au_reason").input("金額不對").run()
-    at.button(key="fp_save_au_no").click().run()
-    _after_rerun(at, "fp_save_au_reason")
     snap = _rec(at)["snap"]
-    assert snap["status"] == "退回" and snap["audit"]["result"] == "退回" and snap["audit"]["reason"] == "金額不對"
+    assert snap["status"] == "已訂檔" and "audit" not in snap
+    assert not _has(at, "fp_save_au_ok")
 
 
 def test_manage_and_stats_views():
@@ -492,20 +489,17 @@ def test_manage_and_stats_views():
     _ok(at)
     m = {x.label: x.value for x in at.metric}
     assert m["出 CUE 張數"] == "2" and m["成交張數"] == "1" and m["成交率"] == "50%"
-    # 主管：CUE 管理預設看待審，選一份直接核准
-    import cue_store as cs
+    # 主管：看得到全部，沒有待審；已訂檔的可載入附件
     at.session_state["ragic_user"] = BOSS
     at.session_state["is_supervisor"] = True
     at.session_state["cue_mode"] = "CUE 管理"
     at.run()
     _ok(at)
-    assert at.selectbox(key="adm_status").value == "待審" and len(at.dataframe[0].value) == 1
-    at.button(key="adm_au_ok").click().run()
-    _after_rerun(at, "adm_au_reason")
+    assert at.selectbox(key="adm_status").value == "全部" and len(at.dataframe[0].value) == 2
+    assert "待審" not in at.selectbox(key="adm_status").options and "審核" not in at.dataframe[0].value
+    at.selectbox(key="adm_status").select("成交").run()
+    assert _has(at, "adm_file_load") and not _has(at, "adm_au_ok")
     _ok(at)
-    rid = next(r for r, rec in at.session_state["_fake_db"].items() if "1160101" in rec["1015319"])
-    assert cs.parse_snapshot(at.session_state["_fake_db"][rid]["1015319"])["audit"]["result"] == "核准"
-    assert not at.dataframe                                              # 待審清單清空
     # 其他業務看不到
     at.session_state["is_supervisor"] = False
     at.session_state["ragic_user"] = {"email": "b@x.com", "name": "B 業務 Bob", "groups": []}

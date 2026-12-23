@@ -715,7 +715,7 @@ def _render_downloads(files, key_prefix, saved_ok):
 
 def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None, key_prefix="save",
                       allow_style_excel=True, save_block=None, booking=True):
-    """存檔到 Ragic（cue/2）＋下載＋送出訂檔＋主管審核（核准／退回）。
+    """存檔到 Ragic（cue/2）＋下載＋送出訂檔。
     - 第一次存檔給存檔編號（P2610-023）並記存檔人；同一份再存＝更新同一筆、版本 +1、編號不變。
     - 存檔後且內容未再改動才可下載。
     - 送出訂檔＝立即申請 CUE號＋建立各波訂檔＝成交；已訂檔後修改則更新原訂檔。
@@ -824,11 +824,9 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     do_book = booking and b2.button("📨 存檔並" + ("送出更新訂檔" if booked_before else "送出訂檔（成交）"),
                         key=f"{key_prefix}_submit", disabled=bool(block),
                         help=("尚缺：" + "、".join(block)) if block else
-                        "以 ⓪ 的 CUE號 建立各波訂檔（已訂檔則更新原訂檔），算成交；之後由主管審核。")
+                        "以 ⓪ 的 CUE號 建立各波訂檔（已訂檔則更新原訂檔），算成交。")
     if block and booking:   # 宜歆 10/27 #13：按鈕變灰只在滑鼠提示寫原因，看不到 → 直接列出
         b2.caption("⚠️ 還不能送出，尚缺：" + "、".join(block))
-    if linked and is_reviewer() and cs.audit_of(lsnap) == cs.AUDIT_PENDING and not dirty:
-        _render_audit(linked, legacy_details, key_prefix)
     if linked and is_reviewer() and (lsnap.get("gift") or {}).get("status") == "待核准" and not dirty:
         with st.expander("🎁 主管核准：加贈回饋申請", expanded=True):
             if render_gift_review_box(lsnap, lambda new: _save_snapshot_only(linked, new, legacy_details), key_prefix):
@@ -858,7 +856,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
             cs.mark_booked(final, u["name"], od["params"], {"cue_id": res.get("cue_id", ""), "orders": res.get("orders", []),
                                                             "at": datetime_now(), "by": u["name"]})
             if res.get("warning"):
-                fail_msg = (f"✅ 已送出訂檔：CUE號 {res.get('cue_id', '')}，待主管審核。"
+                fail_msg = (f"✅ 已送出訂檔：CUE號 {res.get('cue_id', '')}。"
                             f"⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）")
         if od["signback"]:
             final["review"]["signback"] = od["signback"].name
@@ -876,7 +874,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     st.session_state[SS_RECORD] = {"rid": res.rid, "serial": res.serial, "mode": snap.get("mode"), "snap": final}
     st.session_state[f"{key_prefix}_dl_files"] = files_d   # 存檔時產生的檔案直接給下載用，免再按「產生下載檔」
     st.session_state[msg_key] = fail_msg or (f"✅ 已存檔 {reg.display_no(final)}（v{final['version']}）"
-                                             + (f"，已送出訂檔：CUE號 {final['booking'].get('cue_id')}，待主管審核"
+                                             + (f"，已送出訂檔：CUE號 {final['booking'].get('cue_id')}"
                                                 if do_book else "，可下載"))
     st.session_state[msg_key] += _notify_gift_request(final, prev)
     all_saved.clear()
@@ -1002,8 +1000,6 @@ def _status_line(snap):
     if snap.get("ops"):
         extra.append(f"🎁 營運加贈（{snap['ops'].get('by', '')}）")
     au = snap.get("audit") or {}
-    if cs.audit_of(snap):
-        extra.append(f"主管審核：{cs.audit_of(snap)}" + (f"（{au['by']} {au.get('at', '')}）" if au.get("by") else ""))
     if stt == cs.REJECTED and (au.get("reason") or rv.get("reason")):
         extra.append(f"退回原因：{au.get('reason') or rv['reason']}（{au.get('by') or rv.get('reviewed_by', '')}）")
     msg = f"狀態：**{stt}**" + ("｜" + "｜".join(extra) if extra else "")
@@ -1011,7 +1007,7 @@ def _status_line(snap):
 
 
 def _save_snapshot_only(linked, snap, legacy_details):
-    """只更新 cue/2 的快照（不動其他欄位與附件），主管審核用。"""
+    """只更新 cue/2 的快照（不動其他欄位與附件），主管核准加贈用。"""
     import cue_store as cs
     from config import RAGIC_MAP
     from ragic_booking import cue2
@@ -1022,25 +1018,6 @@ def _save_snapshot_only(linked, snap, legacy_details):
         all_saved.clear()
         st.cache_data.clear()
     return res
-
-
-def render_audit_box(snap, save, key_prefix):
-    """主管審核按鈕（核准／填原因退回）。save(新快照) → 寫回 Ragic 的結果（有 ok／error）。成功回傳 True。"""
-    import cue_store as cs
-    st.caption("核准＝確認這份訂檔沒問題；退回＝狀態改為「退回」、不計成交，"
-               "已申請的 CUE號與已建立的訂檔不會自動刪除，請營運在 Ragic 處理。")
-    reason = st.text_input("退回原因（退回時必填）", key=f"{key_prefix}_au_reason")
-    c1, c2 = st.columns(2)
-    ok = c1.button("✅ 核准", key=f"{key_prefix}_au_ok", type="primary", disabled=not write_enabled())
-    no = c2.button("↩️ 退回", key=f"{key_prefix}_au_no", disabled=not write_enabled() or not reason.strip())
-    if not (ok or no):
-        return False
-    u = current_user() or {}
-    res = save(cs.mark_audited(json_copy(snap), u.get("name", ""), ok, reason="" if ok else reason.strip()))
-    if not res.ok:
-        st.error(f"審核寫入失敗：{res.error}")
-        return False
-    return True
 
 
 def render_gift_review_box(snap, save, key_prefix):
@@ -1062,13 +1039,6 @@ def render_gift_review_box(snap, save, key_prefix):
         st.error(f"寫入失敗：{res.error}")
         return False
     return True
-
-
-def _render_audit(linked, legacy_details, key_prefix):
-    """開啟的 CUE 已送訂檔、待主管審核：存檔區直接核准／退回。"""
-    with st.expander("🗂 主管審核（待審）", expanded=True):
-        if render_audit_box(linked["snap"], lambda new: _save_snapshot_only(linked, new, legacy_details), key_prefix):
-            st.rerun()
 
 
 def _order_lines(orders):

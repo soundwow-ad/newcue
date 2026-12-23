@@ -4,7 +4,7 @@ CUE 管理與統計（Ragic 串接第 5 期）。規格：docs/specs/Ragic串接
 
 - 📁 CUE 管理：業務看自己的存檔；營運主管／管理員依業務分資料夾看全部。可開啟（編輯／營運加贈）、
   選一份存檔直接送出訂檔（附回簽檔，CUE Excel 取存檔時附在 Ragic 的檔案）；
-  主管預設看「待審」，選一份直接核准／退回（每份送出的訂檔都要審）。
+  主管在這裡核准加贈申請（訂檔送出即完成，不經主管審核，12-23）。
 - 📊 統計：依存檔編號年月，每位業務出 CUE 張數、成交張數、成交率、成交實收。
 """
 from datetime import date
@@ -15,7 +15,7 @@ import cue_registry as reg
 import cue_store as cs
 import ragic_ui
 
-STATUS_FILTER = ["全部", "待審", "加贈待核准", "未成交", "成交", "退回"]
+STATUS_FILTER = ["全部", "加贈待核准", "未成交", "成交", "退回"]
 
 
 def _need_login():
@@ -66,7 +66,6 @@ def _row(rec, snap):
         "走期": f"{_date(h.get('start'))}～{_date(h.get('end'))}",
         "實收": reg.net_total(snap),
         "狀態": cs.status_of(snap),
-        "審核": cs.audit_of(snap),
         "CUE號": (snap.get("booking") or {}).get("cue_id", ""),
         "版本": snap.get("version"),
         "最後修改": f"{last.get('at', '')} {last.get('by', '')}",
@@ -83,8 +82,6 @@ def _gift_label(snap):
 def _status_ok(snap, flt):
     if flt == "加贈待核准":   # 第二階段 2-5
         return (snap.get("gift") or {}).get("status") == "待核准"
-    if flt == "待審":
-        return cs.audit_of(snap) == cs.AUDIT_PENDING
     if flt == "成交":
         return reg.is_deal(snap)
     if flt == "退回":
@@ -113,18 +110,16 @@ def render_manage():
                           format_func=lambda n: f"📁 {n}（{len(items) if n == '全部業務' else len(owners[n])}）")
         if folder != "全部業務":
             items = owners[folder]
-        with st.expander("❓ 主管／營運怎麼用（審核、退回、加贈）", expanded=False):
+        with st.expander("❓ 主管／營運怎麼用（加贈核准、營運加贈）", expanded=False):
             st.markdown(
                 "- **加贈申請**：狀態選「加贈待核准」→ 選一份 → 看申請 % 與理由 → 核准或退回（要看加贈分配可「📂 開啟」）。\n"
-                "- **審核**：狀態選「待審」→ 下方「選一份」→ 出現「🗂 主管審核」→ 載入附件看 CUE／回簽檔 → 核准或退回（退回要填原因）。\n"
-                "- 業務按「存檔並送出訂檔」後才會出現在「待審」；待審是空的＝目前沒有人送出。\n"
                 "- **營運加贈**：選一份 → 「📂 開啟（編輯／加贈）」→ 在 CUE 的「檔次調整（加贈）」加檔次 → "
                 "存檔（會標記營運加贈）；已訂檔的要再按「存檔並送出更新訂檔」，Ragic 原訂檔才會跟著改。\n"
-                "- 退回的那份不算成交；業務修改後再送出，會重新出現在「待審」。")
+                "- **訂檔**：送出就完成，不用主管審核；要看 CUE 與回簽檔，選一份後按「📎 載入附件」。")
     else:
         st.caption("這裡列出你存過的 CUE；營運主管可看到所有業務的資料夾。")
     c1, c2 = st.columns([1, 2])
-    flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status", index=1 if reviewer else 0)
+    flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status")
     kw = c2.text_input("搜尋（編號、客戶、產品、CUE號）", key="adm_kw").strip()
     rows = []
     for r, s in items:
@@ -135,12 +130,7 @@ def render_manage():
             continue
         rows.append((r, s, row))
     if not rows:
-        if flt == "待審":
-            # 審完後清單變空是正常的，講清楚審過的去哪裡了（宜歆 #14-2）
-            st.info("✅ 目前沒有待審的 CUE（都審完了，或還沒有業務送出訂檔）。\n\n"
-                    "核准的會移到狀態「成交」、退回的在「退回」；要看所有存檔請把狀態改「全部」。")
-        else:
-            st.caption("沒有符合的存檔。")
+        st.caption("沒有符合的存檔。")
         return
     st.dataframe([x[2] for x in rows], hide_index=True, use_container_width=True,
                  column_config={"實收": st.column_config.NumberColumn(format="$%d")})
@@ -150,8 +140,8 @@ def render_manage():
     with st.expander("異動紀錄", expanded=False):
         for h in reversed(snap.get("history", [])):
             st.caption(f"v{h['v']}｜{h['at']}｜{h['by']}：" + "；".join(h.get("changes", [])))
-    if reviewer and cs.audit_of(snap) == cs.AUDIT_PENDING:
-        _audit_box(rec, snap)
+    if snap.get("booking"):
+        _files_box(rec, snap)
     if reviewer and (snap.get("gift") or {}).get("status") == "待核准":
         _gift_box(rec, snap)
     b1, _b2 = st.columns(2)
@@ -161,21 +151,21 @@ def render_manage():
         _submit_box(rec, snap)
 
 
-def _audit_box(rec, snap):
-    """主管審核待審的訂檔：看 CUE Excel／回簽檔後核准或退回，不用開啟 CUE。"""
+def _files_box(rec, snap):
+    """已送訂檔的那份：訂檔資訊＋下載 CUE／回簽檔，不用開啟 CUE。"""
     from config import RAGIC_MAP
     from ragic_booking import cue2
-    st.markdown("#### 🗂 主管審核（待審）")
+    st.markdown("#### 📎 訂檔與附件")
     bk = snap.get("booking") or {}
     rv = snap.get("review") or {}
     st.caption(f"CUE號 {bk.get('cue_id', '')}｜送出 {bk.get('at', '')} {bk.get('by', '')}｜"
                f"訂檔 {len(bk.get('orders') or [])} 筆｜回簽檔 {rv.get('signback') or '—'}")
     url, key = ragic_ui._ragic_conn()
     files = {"CUE Excel": RAGIC_MAP["file_xls"], "CUE PDF": RAGIC_MAP["file_pdf"], "客戶回簽檔": ragic_ui.SIGNBACK_FIELD}
-    cache = st.session_state.setdefault("adm_au_files", {})
+    cache = st.session_state.setdefault("adm_file_files", {})
     ck = (rec["_ragicId"], snap.get("version"))
     if ck not in cache:
-        if st.button("📎 載入附件（CUE、回簽檔）", key="adm_au_load"):
+        if st.button("📎 載入附件（CUE、回簽檔）", key="adm_file_load"):
             got = []
             for label, fid in files.items():
                 val = rec.get(fid)
@@ -188,18 +178,9 @@ def _audit_box(rec, snap):
     else:
         cols = st.columns(max(1, len(cache[ck])))
         for i, (label, name, data) in enumerate(cache[ck]):
-            cols[i].download_button(f"⬇️ {label}", data, file_name=name, key=f"adm_au_dl_{i}")
+            cols[i].download_button(f"⬇️ {label}", data, file_name=name, key=f"adm_file_dl_{i}")
         if not cache[ck]:
             st.caption("這筆沒有附件。")
-
-    def save(new):
-        legacy = cs.legacy_part(cue2.details_of(rec))
-        return cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, legacy)}, rid=rec["_ragicId"])
-
-    if ragic_ui.render_audit_box(snap, save, "adm"):
-        ragic_ui.all_saved.clear()
-        st.session_state["adm_msg"] = f"✅ {reg.display_no(snap) or '#' + str(rec['_ragicId'])} 已完成審核"
-        st.rerun()
 
 
 def _gift_box(rec, snap):
