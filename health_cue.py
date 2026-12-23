@@ -460,6 +460,8 @@ def render_health_cue(sales_map, pricing=None, formats=None):
 
     snap_rows = [cs._row(PLATFORM, "全台", x["seconds"], 0, None, net=it["net"], lst=it["list"],
                          kind="main" if j == 0 else "bonus") for j, (x, it) in enumerate(zip(rows, items))]
+    for sr, it in zip(snap_rows, items):
+        sr["imp"] = it["impressions"]   # 訂檔「平台檔數」填曝光次數
     snap = cs.make_snapshot(
         "健康視CUE",
         {"client": client, "tax_id": tax, "product": ad_name, "format": fmt, "sales": nick, "start": start, "end": end,
@@ -472,7 +474,7 @@ def render_health_cue(sales_map, pricing=None, formats=None):
                                   "hc_billing_month", "hc_payment_date", "hc_2008_ac", "hc_2008_extra"]),
         customer=ss.get(ragic_ui.SS_CUSTOMER))
     ragic_ui.render_save_panel(
-        snap, files=files, allow_style_excel=False, booking=False,
+        snap, files=files, allow_style_excel=False,
         extra_fields={RAGIC_MAP["date_sign"]: str(sign), RAGIC_MAP["bill_month"]: billing,
                       RAGIC_MAP["date_pay"]: str(pay)},
         key_prefix="hc_save")

@@ -15,7 +15,47 @@ from ragic_booking import fields as rf
 
 PLATFORM_LABEL = {"全家廣播": "全家企頻", "新鮮視": "新鮮視", "家樂福": "家樂福企頻"}
 PROD_LABEL = "製作收入"
-SKIP_PLATFORMS = ("全民健康視", "萬家福手推車")   # 不送訂檔的平台列
+# 沒有檔次的平台（12-23 納入訂檔；比對 Ragic 9 月後 250 筆的實際填法，見 spec 回簽訂檔與發票申請 §7）
+HEALTH, CART = "健康視", "家樂福手推車"
+EXTRA_LABEL = {"全民健康視": HEALTH, "萬家福手推車": CART}
+MAIN_PLATFORM = {CART: "其他"}   # 收入「平台細項」→ 主表「平台」（手推車在主表歸「其他」）
+
+
+def _label(platform):
+    return PLATFORM_LABEL.get(platform) or EXTRA_LABEL.get(platform) or platform
+
+
+def _with_impressions(rows, header):
+    """只有健康視的 CUE：檔數填曝光次數。舊存檔的列沒記曝光，用表頭的總曝光（放第一列）。"""
+    if not rows or any(r.get("platform") != "全民健康視" for r in rows) or any(r.get("imp") for r in rows):
+        return rows
+    return [dict(r, imp=int(header.get("impressions") or 0) if i == 0 else 0) for i, r in enumerate(rows)]
+
+
+def _count(label, members, all_labels):
+    """收入列「平台檔數」：手推車＝1；健康視單排＝曝光次數、跟其他平台混排＝1；其餘＝檔次。"""
+    if label == CART:
+        return 1
+    if label == HEALTH:
+        return (sum(int(m.get("imp") or 0) for m in members) or 1) if all_labels == {HEALTH} else 1
+    return count_spots(members)
+
+
+def filler_count(d):
+    """訂檔總檔數裡不是檔次的部分（手推車、混排健康視各填 1），核對檔次時要扣掉。"""
+    rows = [r for r in d.收入明細 if r.get("平台細項") != PROD_LABEL]
+    solo = all(r.get("平台細項") == HEALTH for r in rows)
+    return sum(int(float(r.get("平台檔數") or 0)) for r in rows
+               if r.get("平台細項") == CART or (r.get("平台細項") == HEALTH and not solo))
+
+
+def notify_for(notify, platforms):
+    """依平台挑 平台2／通知部門／通知個人。健康視通知對象同企頻；平台2 只有單排才填「健康視」（混排實際多留白）。"""
+    if HEALTH in platforms:
+        return dict(notify[True], 平台2=HEALTH if set(platforms) == {HEALTH} else "")
+    return notify[rf.has_qp(platforms)]
+
+
 # 收入子表成本欄：新建列送 0（訂檔表紅星、實際資料 0 居多），更新原訂檔時不送（營運可能已填）
 COST_ZERO = {"製作成本": "0", "配音員費用": "0", "其他成本": "0"}
 INCOME_CATEGORIES = ["商品", "公家", "交換", "統一"]
@@ -62,14 +102,14 @@ def income_rows(wave, *, category="商品", company="", prod_cost=0):
     ym = _d(wave.get("start"))
     groups, members = {}, {}
     for r in wave.get("rows", []):
-        lbl = PLATFORM_LABEL.get(r["platform"], r["platform"])
+        lbl = _label(r["platform"])
         g = groups.setdefault((lbl, r["seconds"]), {"平台細項": lbl, "秒數": r["seconds"], "平台檔數": 0,
                                                     "實收金額未稅": 0, "業績年月": ym, "類別": category,
                                                     "公司": company, **COST_ZERO})
         g["實收金額未稅"] += int(r.get("net") or 0)
         members.setdefault((lbl, r["seconds"]), []).append(r)
     for k, g in groups.items():
-        g["平台檔數"] = count_spots(members[k])
+        g["平台檔數"] = _count(k[0], members[k], {lbl for lbl, _s in groups})
     out = list(groups.values())
     if prod_cost:
         out.append({"平台細項": PROD_LABEL, "平台檔數": 0, "秒數": "", "實收金額未稅": int(prod_cost),
@@ -114,11 +154,13 @@ def derive_from_income(d):
     rows = [r for r in d.收入明細 if r.get("平台細項") and r.get("平台細項") != PROD_LABEL]
     if not rows:
         return d
-    d.平台 = list(dict.fromkeys(str(r["平台細項"]) for r in rows))
+    d.平台 = list(dict.fromkeys(MAIN_PLATFORM.get(str(r["平台細項"]), str(r["平台細項"])) for r in rows))
     secs = set()
     for r in rows:
         try:
-            secs.add(int(float(r.get("秒數"))))
+            sec = int(float(r.get("秒數")))
+            if sec:   # 手推車秒數 0 不算
+                secs.add(sec)
         except (TypeError, ValueError):
             pass
     d.CUE表秒數 = sorted(secs)
@@ -188,8 +230,7 @@ def build_orders(snap, *, applicant="", company="", category="商品", 收款日
     cert_default = default_cert_name(snap)
     out = []
     for i, w in enumerate(snap.get("waves", [])):
-        # 一般CUE 混排的全民健康視列不送訂檔（Ragic 訂檔尚無健康視；Jonathan 12-15）
-        rows = [r for r in w.get("rows", []) if r.get("platform") not in SKIP_PLATFORMS]
+        rows = _with_impressions(w.get("rows", []), h)
         w = dict(w, rows=rows)
         d = rf.OrderDraft()
         d.客戶編號 = cust.get("編號", "")
@@ -203,11 +244,8 @@ def build_orders(snap, *, applicant="", company="", category="商品", 收款日
         d.客服 = list(客服 if 客服 else (cust.get("客服") or []))
         d.業務開發客戶 = cust.get("業務", "")
         d.業務主管 = cust.get("主管", "")
-        d.平台 = list(dict.fromkeys(PLATFORM_LABEL.get(r["platform"], r["platform"]) for r in rows))
         d.執行開始日期 = _d(w.get("start"))
         d.執行結束日期 = _d(w.get("end"))
-        d.CUE表秒數 = sorted({r["seconds"] for r in rows if r.get("seconds")})
-        d.CUE表總檔數 = count_spots(rows) or None
         per = 播證名稱[i] if isinstance(播證名稱, (list, tuple)) and i < len(播證名稱) else 播證名稱
         d.電台播證開立名稱 = (per if isinstance(per, str) else "").strip() or cert_default
         d.現折pct = pct(現折 if 現折 is not None else cust.get("現折")) or "0"
@@ -219,8 +257,6 @@ def build_orders(snap, *, applicant="", company="", category="商品", 收款日
         d.素材明細 = [{"廣告篇名": str(m.get("廣告篇名") or "").strip()} for m in (素材 or [])]
         d.收款日期 = 收款日期 or (pays[i] if i < len(pays) else "")
         d.發票開立日業務 = (發票開立日[i] if i < len(發票開立日) else "") if isinstance(發票開立日, (list, tuple)) else 發票開立日
-        nt = notify[rf.has_qp(d.平台)]
-        d.平台2, d.通知部門, d.通知個人 = nt["平台2"], nt["通知部門"], list(nt["通知個人"])
         d.需求說明 = (需求說明 or "").strip()
         d.需求建立時間 = datetime.now().strftime("%Y/%m/%d %H:%M:%S") if d.需求說明 else ""
         d.收入明細 = income_rows(w, category=category, company=company,
@@ -228,7 +264,12 @@ def build_orders(snap, *, applicant="", company="", category="商品", 收款日
         edited = 收入[i] if isinstance(收入, (list, tuple)) and i < len(收入) else None
         if edited is not None:
             d.收入明細 = [dict(COST_ZERO, **{k: v for k, v in r.items() if v not in (None, "")}) for r in edited]
-        derive_from_income(d)
+        for r in d.收入明細:   # 手推車秒數 0、贈送金額 0 是正常值，送文字 "0" 才不會被當成沒填
+            if r.get("平台細項") in (HEALTH, CART):
+                r.update({k: "0" for k in ("秒數", "實收金額未稅") if r.get(k) == 0 and (k != "秒數" or r["平台細項"] == CART)})
+        derive_from_income(d)   # 平台、CUE表秒數、CUE表總檔數
+        nt = notify_for(notify, d.平台)
+        d.平台2, d.通知部門, d.通知個人 = nt["平台2"], nt["通知部門"], list(nt["通知個人"])
         d.電台 = list(電台 or []) if "廣播" in d.平台 else []
         ca = cue_apply if cue_apply is not None else current_cue(snap)
         if ca.get("cue_id"):
@@ -404,9 +445,10 @@ def _income_rowids(record):
     return out
 
 
-def update_payload(d, record):
+def update_payload(d, record, sent=()):
     """已訂檔波段的更新內容：CUE 相關欄位＋收入子表（同平台＋秒數更新原列，新的平台加新列，
-    CUE 已拿掉的平台列檔數／金額歸零保留痕跡）＋需求說明（有填才追加一列，既有列不動）。"""
+    CUE 已拿掉的平台列檔數／金額歸零保留痕跡）＋需求說明（有填才追加一列，既有列不動）。
+    sent：上次由程式送出的平台細項。健康視／手推車以前是營運手動加的，只有程式送過的才歸零。"""
     full = rf.order_payload_json(d)
     p = {k: v for k, v in full.items() if k in _UPDATE_FIELDS}
     rowids = _income_rowids(record)
@@ -419,7 +461,7 @@ def update_payload(d, record):
         else:
             n += 1
             new_rows[f"-{n}"] = row
-    ours = set(PLATFORM_LABEL.values()) | {PROD_LABEL}
+    ours = set(PLATFORM_LABEL.values()) | {PROD_LABEL} | (set(EXTRA_LABEL.values()) & set(sent))
     for (plat, _sec), rowid in rowids.items():   # 只歸零程式產生的平台列，營運手加的其他列不動
         if rowid not in new_rows and plat in ours:
             new_rows[rowid] = {rf.OrderF.收入_平台檔數: "0", rf.OrderF.收入_實收金額未稅: "0"}
@@ -448,13 +490,15 @@ def update_booking(snap, orders, *, booking, attachments=None, applicant="",
     cue_id = booking.get("cue_id", "")
     by_wave = {int(o["wave"]): str(o["rid"]) for o in booking.get("orders", []) if o.get("rid")}
     start = _d((snap.get("waves") or [{}])[0].get("start"))
+    last = ((snap.get("review") or {}).get("params") or {}).get("收入") or []
     out = []
     for i, d in enumerate(orders):
         d.CUE號 = cue_id
         files = {**attachments.get("all", {}), **attachments.get(i, {})}
         rid = by_wave.get(i + 1)
+        sent = {r.get("平台細項") for r in (last[i] if i < len(last) else None) or []}
         if rid:
-            res = updater(rf.FORM_ORDER, rid, update_payload(d, reader(rf.FORM_ORDER, rid)))
+            res = updater(rf.FORM_ORDER, rid, update_payload(d, reader(rf.FORM_ORDER, rid), sent))
             if not res.ok and "Post-workflow" in str(res.error):   # 存檔後腳本錯誤：資料已寫入（10-22 實測）
                 res.ok = True
             if not res.ok:

@@ -2640,8 +2640,6 @@ def main():
                 RAGIC_MAP['total_spots']: int(sum((d if isinstance(d, (int, float)) else 0)
                                                   for r in rows for d in (r.get("schedule") or []))),
             }
-            if hv_cfg:
-                st.info("🏥 含全民健康視：送出訂檔時只送其他平台，健康視請在 Ragic 另外建立訂檔。")
             ragic_ui.render_save_panel(
                 _snap,
                 files={"xlsx": (_cue_fn(rows, "xlsx"), _xlsx_ragic),

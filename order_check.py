@@ -57,15 +57,21 @@ def rows(snap, od, *, version, sender, sign, dirty=False):
     out += [("回簽檔", sign, ""), ("客戶", f"{cust.get('編號', '')} {cust.get('名稱', '')}".strip(), ""),
             ("產品", _txt(orders[0].產品名稱) if orders else "", ""),
             ("業務／送出人", f"{_txt(cust.get('業務')) or owner or '—'}／{sender}", "")]
+    from ragic_booking import order_from_cue as oc
     spots = net = 0
+    health = bool(orders) and all(d.平台 == [oc.HEALTH] for d in orders)
+    unit = "次曝光" if health else "檔"
     for d in orders:
         n = sum(int(float(r.get("實收金額未稅") or 0)) for r in d.收入明細)
         c = int(float(str(d.CUE表總檔數 or 0).replace(",", "")))
+        extra = oc.filler_count(d)   # 手推車、混排健康視在 Ragic 各佔 1，不是檔次
+        c -= extra
         spots, net = spots + c, net + n
+        note = f"（Ragic 總檔數 {c + extra:,}，多 {extra} 是手推車／健康視）" if extra else ""
         out.append((f"第{d.波段}波" if len(orders) > 1 else "走期／平台",
-                    f"{d.執行開始日期}～{d.執行結束日期}｜{_txt(d.平台)}｜{_txt(d.CUE表秒數)}秒｜{c:,} 檔｜{n:,} 元", ""))
+                    f"{d.執行開始日期}～{d.執行結束日期}｜{_txt(d.平台)}｜{_txt(d.CUE表秒數)}秒｜{c:,} {unit}{note}｜{n:,} 元", ""))
     if len(orders) > 1:
-        out.append(("合計", f"{spots:,} 檔｜{net:,} 元（未稅）", ""))
+        out.append(("合計", f"{spots:,} {unit}｜{net:,} 元（未稅）", ""))
     inp = ii.input_of(snap)
     disc, reb = _pct(p.get("現折")), _pct(p.get("退佣"))
     diff = lambda a, b: "跟客戶主檔不同（主檔 " + b + "）" if a != b else ""   # noqa: E731

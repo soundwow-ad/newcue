@@ -547,14 +547,62 @@ def test_summarize_national_spots_counted_once():
     assert cs.summarize({"waves": [wave, wave]})["total_spots"] == 400
 
 
-def test_全民健康視列不送訂檔():
-    """12-15：一般CUE 混排的健康視列，訂檔平台／收入子表都不含（Ragic 訂檔尚無健康視）。"""
+def test_混排健康視與手推車納入訂檔():
+    """第 4 階段：混排健康視檔數填 1；手推車主表歸「其他」、收入列「家樂福手推車」1 檔、秒數 0（照 Ragic 既有案例）。"""
     snap = _snap()
-    snap["waves"][1]["rows"].append(cs._row("全民健康視", "全台", 15, 0, [0] * 31, net=60000, lst=75000))
-    o = oc.build_orders(snap, applicant="王小明")[1]
-    assert "全民健康視" not in o.平台 and o.平台 == ["新鮮視"]
-    assert all(r["平台細項"] != "全民健康視" for r in o.收入明細)
-    assert sum(int(r["實收金額未稅"]) for r in o.收入明細 if r["平台細項"] != "製作收入") == 30000
+    rows = snap["waves"][1]["rows"]
+    rows += [cs._row("全民健康視", "全台", 15, 0, [0] * 31, net=60000), cs._row("萬家福手推車", "台中店", 0, 0, None, net=60000),
+             cs._row("萬家福手推車", "XX店", 0, 0, None)]
+    before = oc.build_orders(_snap())[1]
+    o = oc.build_orders(snap, applicant="王小明", 發票開立日="2027/01/01")[1]
+    inc = {r["平台細項"]: r for r in o.收入明細}
+    assert o.平台 == ["新鮮視", "健康視", "其他"]
+    assert (inc["健康視"]["平台檔數"], inc["健康視"]["實收金額未稅"]) == (1, 60000)
+    cart = inc["家樂福手推車"]
+    assert (cart["平台檔數"], cart["秒數"], cart["實收金額未稅"]) == (1, "0", 60000)     # 多家店合成一列
+    assert o.CUE表總檔數 == before.CUE表總檔數 + 2 and oc.filler_count(o) == 2 and 0 not in o.CUE表秒數
+    assert not [m for m in oc.missing(snap, [o])["訂檔"] if "收入" in m]
+    assert o.平台2 == "" and "企頻小組" in o.通知部門
+
+
+def test_手推車全贈送_金額0不算缺():
+    snap = _snap()
+    snap["waves"][1]["rows"].append(cs._row("萬家福手推車", "XX店", 0, 0, None))
+    o = oc.build_orders(snap)[1]
+    assert o.收入明細[-1]["實收金額未稅"] == "0"
+    assert not [m for m in oc.missing(snap, [o])["訂檔"] if "收入" in m]
+
+
+def _health(imps=(384000, 100000), header=None):
+    rows = [dict(cs._row("全民健康視", "全台", 15, 0, None, net=n), **({"imp": x} if header is None else {}))
+            for x, n in zip(imps, (300000, 0))]
+    return cs.make_snapshot("健康視CUE", {"format": "鉑霖", "impressions": header or sum(imps)},
+                            [{"label": "", "start": date(2027, 1, 4), "end": date(2027, 2, 2), "rows": rows}])
+
+
+def test_健康視單排_檔數填曝光():
+    for snap in (_health(), _health(header=484000)):          # 後者＝舊存檔，列上沒記曝光
+        o = oc.build_orders(snap)[0]
+        assert (o.平台, o.公司, o.CUE表總檔數, o.平台2) == (["健康視"], "鉑霖", 484000, "健康視")
+        assert len(o.收入明細) == 1 and o.收入明細[0]["實收金額未稅"] == 300000 and oc.filler_count(o) == 0
+    new = _health()
+    new["header"]["impressions"] += 1
+    assert cs.has_changes(_health(), new)                    # 只改曝光也要提醒存檔
+
+
+def test_更新訂檔_健康視只歸零程式送過的():
+    o = oc.build_orders(_snap())[1]
+    rec = {"_subtable_1": {"9": {"平台細項": "健康視", "秒數": "15"}}}
+    sub = f"_subtable_{rf.OrderF.SUB_INCOME}"
+    assert "9" not in oc.update_payload(o, rec)[sub]           # 營運手加的不動
+    assert oc.update_payload(o, rec, {"健康視"})[sub]["9"][rf.OrderF.收入_實收金額未稅] == "0"
+
+
+def test_通知預設不拿健康視訂檔當範例(monkeypatch):
+    recs = {"1": {"平台": ["健康視"], "平台2": "健康視", "通知部門": "A", "通知個人": ["甲"], "_dataTimestamp": 9},
+            "2": {"平台": ["新鮮視"], "平台2": "", "通知部門": "B", "通知個人": ["乙"], "_dataTimestamp": 1}}
+    monkeypatch.setattr(rf, "_get_json", lambda *_a, **_k: recs)
+    assert rf.notify_defaults()[False]["通知部門"] == "B"
 
 
 def test_交換專案CUE其他抬頭也預設交換():

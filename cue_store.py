@@ -84,6 +84,8 @@ def norm_general_rows(rows):
         spots = r.get("spots") or sum(x for x in sch if isinstance(x, (int, float)))
         nr = _row(r.get("media"), r.get("region"), r.get("seconds"), spots, sch,
                   lst=_num(r.get("rate_display")) or 0, kind=kind)
+        if r.get("hv_mask"):          # 健康視自己的走期，分波段照走期內天數分
+            nr["hv_mask"] = list(r["hv_mask"])
         if kind == "main":
             if r.get("is_pkg_member"):
                 gk = (r.get("media"), r.get("nat_pkg_display"))
@@ -150,7 +152,15 @@ def norm_simple_sheet(model, sheet):
 
 
 def scale_net(rows, target):
-    """各列實收按比例縮放到 target（主管覆寫成交價等），尾差給最大的一列。"""
+    """各列實收按比例縮放到 target（主管覆寫成交價等），尾差給最大的一列。
+    手推車金額是業務逐家填、另加在總預算上，照原金額不縮放（12-23）。"""
+    carts = [r for r in rows if r.get("platform") == "萬家福手推車"]
+    if carts and target:
+        rest = [r for r in rows if r.get("platform") != "萬家福手推車"]
+        left = int(target) - sum(r["net"] for r in carts)
+        if left > 0 and sum(r["net"] for r in rest) > 0:
+            scale_net(rest, left)
+            return rows
     cur = sum(r["net"] for r in rows)
     if not target or cur <= 0 or cur == target:
         return rows
@@ -162,12 +172,35 @@ def scale_net(rows, target):
     return rows
 
 
+def _dayless_shares(r, start, segments):
+    """沒有檔次的列各波比例，與 CUE 印法一致（month_split.split_rows）：手推車整筆放第一波、健康視照走期內天數。
+    一般平台回傳 None（照檔次分）。"""
+    if r.get("platform") == "萬家福手推車":
+        return [1] + [0] * (len(segments) - 1)
+    if r.get("platform") != "全民健康視":
+        return None
+    mask = r.get("hv_mask")
+    days = [sum(mask[(a - start).days:(b - start).days + 1]) if mask else (b - a).days + 1 for a, b in segments]
+    return [d / sum(days) for d in days] if sum(days) else None
+
+
 def split_waves(rows, start, segments):
     """整段走期的正規化列 → 各波段（schedule 依日切出，實收依該波檔次比例分攤，尾差給最後一波）。
+    健康視、手推車沒有檔次，另照 _dayless_shares 分。
     segments：[(波段開始, 波段結束), ...]；start：整段走期開始日。"""
     waves = [{"label": f"波段{i + 1}", "start": a, "end": b, "rows": []} for i, (a, b) in enumerate(segments)]
     for r in rows:
         sch = r.get("schedule") or []
+        shares = _dayless_shares(r, start, segments)
+        if shares:
+            last = max(i for i, x in enumerate(shares) if x)
+            nets = [rhu(r["net"] * x) for x in shares]
+            nets[last] += r["net"] - sum(nets)
+            for i, (a, b) in enumerate(segments):
+                if shares[i]:
+                    d0, d1 = (a - start).days, (b - start).days
+                    waves[i]["rows"].append(dict(r, schedule=sch[d0:d1 + 1] or None, net=nets[i]))
+            continue
         given = 0
         for i, (a, b) in enumerate(segments):
             d0, d1 = (a - start).days, (b - start).days
@@ -248,7 +281,8 @@ def diff_summary(old, new):
     msgs = []
     oh, nh = old.get("header", {}), new.get("header", {})
     for k, label in (("client", "客戶"), ("product", "產品"), ("format", "格式"),
-                     ("start", "開始日"), ("end", "結束日"), ("budget", "預算"), ("final", "成交價")):
+                     ("start", "開始日"), ("end", "結束日"), ("budget", "預算"), ("final", "成交價"),
+                     ("impressions", "曝光次數")):   # 健康視沒有檔次，只改曝光也算異動
         a, b = from_jsonable(oh.get(k)), from_jsonable(nh.get(k))
         if a != b:
             msgs.append(f"{label}：{a} → {b}")

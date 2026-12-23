@@ -375,12 +375,11 @@ def test_customer_gate_and_new_cue():
     assert any(x.label == "客戶名稱" for x in at.text_input)
 
 
-def test_health_cue_save_no_booking():
-    """宜歆 #6：健康視CUE 可存檔（平台寫全民健康視），不提供送出訂檔。"""
+def test_health_cue_save_and_book():
+    """宜歆 #6：健康視CUE 可存檔（平台寫全民健康視）；12-23 第 4 階段起可送出訂檔。"""
     at = _app("健康視CUE", hc_client="客戶甲", ragic_customer=CUSTOMER)
     _ok(at)
     assert [m.value for m in at.metric][:2] == ["384,000", "$375,000"]                # 預設 15秒 30 萬
-    assert not _has(at, "hc_save_submit")
     at.button(key="hc_save_btn").click().run()
     at.run()
     _ok(at)
@@ -390,6 +389,12 @@ def test_health_cue_save_no_booking():
     row = at.session_state["_fake_db"][rec["rid"]]
     assert row[RAGIC_MAP["platform"]] == "全民健康視"
     assert at.session_state["_fake_last_files"][RAGIC_MAP["file_xls"]][0].endswith("全民健康視(15秒) 30萬-" + row[RAGIC_MAP["sales"]] + ".xlsx")
+    at.session_state["_fake_sign"] = True
+    _book(at, "hc_save")
+    snap = _rec(at)["snap"]
+    assert snap["status"] == "已訂檔"
+    inc = snap["review"]["params"]["收入"][0]
+    assert [(r["平台細項"], r["平台檔數"], r["秒數"], r["實收金額未稅"]) for r in inc] == [("健康視", 384000, 15, 300000)]
 
 
 def test_health_cue_gift_row_and_manual_impressions():
@@ -1006,6 +1011,10 @@ def test_萬家福手推車搭贈與滿額贈送():
     assert any(isinstance(v, str) and "600台共製作一次" in v and "每月200台" in v for v in vals)
     assert not any(isinstance(v, str) and (v.startswith("0秒") or "、0秒" in v or " 0秒" in v) for v in vals)   # 手推車不算秒數
     assert 1060000 in vals                                  # 手推車金額另外加在總預算上
+    from ragic_booking import order_from_cue as oc
+    o = oc.build_orders(_rec(at)["snap"])[0]                 # 訂檔：金額合計跟 CUE 一致、手推車一列
+    assert sum(int(r["實收金額未稅"]) for r in o.收入明細) == 1060000
+    assert [int(r["實收金額未稅"]) for r in o.收入明細 if r["平台細項"] == "家樂福手推車"] == [60000] and "其他" in o.平台
 
 
 # 12-23：贈送 600 台分兩家有店名 → 每日格子跨列合併（只製作一次）；跨月時整筆價值放第一個月

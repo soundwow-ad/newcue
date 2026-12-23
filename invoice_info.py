@@ -142,7 +142,7 @@ def order_disc(inp):
 
 
 def order_gap(snap, orders, inp):
-    """訂檔收入列被改過（加列、改金額、健康視未進訂檔）時，實收會跟發票依據的 CUE 金額不同 → 提醒文字。"""
+    """訂檔收入列被改過（加列、改金額）時，實收會跟發票依據的 CUE 金額不同 → 提醒文字。"""
     got = sum(int(float(r.get("實收金額未稅") or 0)) for d in orders for r in d.收入明細)
     want = sum(wave_nets(snap)) + prod_cost(snap)
     if got == want:

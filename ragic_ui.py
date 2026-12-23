@@ -728,7 +728,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     - 存檔後且內容未再改動才可下載。
     - 送出訂檔＝立即申請 CUE號＋建立各波訂檔＝成交；已訂檔後修改則更新原訂檔。
     files：{"xlsx": (檔名, bytes), "pdf": (檔名, bytes), "extra": [(按鈕, 檔名, bytes, mime)]}，或回傳該 dict 的函式。
-    booking=False：只存檔／下載，不顯示訂檔區與送出鈕（健康視CUE：Ragic 訂檔尚無該平台）。"""
+    booking=False：只存檔／下載，不顯示訂檔區與送出鈕（目前各模式都支援訂檔）。"""
     import cue_registry as reg
     import cue_store as cs
     from config import RAGIC_MAP
@@ -1070,7 +1070,7 @@ def _order_lines(orders):
 
 
 INCOME_COLS = ["類別", "業績年月", "平台細項", "平台檔數", "秒數", "製作成本", "配音員費用", "實收金額未稅", "其他成本", "公司"]
-PLATFORM_DETAILS = ["全家企頻", "新鮮視", "家樂福企頻", "健康視", "廣播", "其他", "製作收入"]   # 訂檔表實際值
+PLATFORM_DETAILS = ["全家企頻", "新鮮視", "家樂福企頻", "健康視", "家樂福手推車", "廣播", "其他", "製作收入"]   # 訂檔表實際值
 _NUM_COLS = ("平台檔數", "秒數", "製作成本", "配音員費用", "實收金額未稅", "其他成本")
 
 

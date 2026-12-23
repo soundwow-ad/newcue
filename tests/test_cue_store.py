@@ -58,6 +58,12 @@ def test_scale_net():
     assert sum(r["net"] for r in rows) == 1000 and rows[1]["net"] == 750
 
 
+def test_scale_net_手推車金額不縮放():
+    rows = [{"platform": "全家廣播", "net": 900}, {"platform": "萬家福手推車", "net": 60}, {"platform": "萬家福手推車", "net": 0}]
+    cs.scale_net(rows, 1060)
+    assert [r["net"] for r in rows] == [1000, 60, 0]
+
+
 def _snap(spots=100, budget=50000):
     rows = [cs._row("全家廣播", "北區", 15, spots, [spots], net=budget, lst=budget * 2)]
     return cs.make_snapshot("一般CUE", {"client": "客", "start": date(2027, 1, 1), "end": date(2027, 1, 1),
@@ -100,6 +106,18 @@ def test_legacy_parsers_ignore_snapshot():
     import agency_cue as ac
     txt = cs.details_text(_snap(), legacy='摘要\n' + ac.AGENCY_EXT_MARKER + '{"agency": "凱絡"}')
     assert ac.parse_agency_ext(txt) == {"agency": "凱絡"}
+
+
+def test_split_waves_健康視照天數_手推車放第一波():
+    """第 4 階段：沒有檔次的列原本金額全掉到最後一波、贈送手推車整列消失。"""
+    segs = [(date(2027, 1, 1), date(2027, 1, 1)), (date(2027, 1, 2), date(2027, 1, 4))]
+    rows = [cs._row("全民健康視", "全台", 15, 0, [0] * 4, net=1000), cs._row("萬家福手推車", "甲", 0, 0, [0] * 4, net=60),
+            cs._row("萬家福手推車", "乙", 0, 0, [0] * 4)]
+    w = cs.split_waves(rows, date(2027, 1, 1), segs)
+    assert [[r["net"] for r in x["rows"]] for x in w] == [[250, 60, 0], [750]]
+    late = dict(rows[0], hv_mask=[0, 1, 1, 1])               # 健康視晚走：只在第二波
+    w = cs.split_waves([late], date(2027, 1, 1), segs)
+    assert [[r["net"] for r in x["rows"]] for x in w] == [[], [1000]]
 
 
 def test_split_waves():

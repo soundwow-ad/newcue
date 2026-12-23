@@ -949,7 +949,10 @@ def notify_defaults(limit: int = 60) -> dict[bool, dict[str, Any]]:
         if not isinstance(rec, dict) or not rec.get("通知個人") or not rec.get("通知部門"):
             continue
         plats = rec.get("平台") or []
-        qp = has_qp(plats if isinstance(plats, list) else [plats])
+        plats = plats if isinstance(plats, list) else [plats]
+        if "健康視" in plats:   # 健康視另有規則（order_from_cue.notify_for），不當成「不含企頻」的範例
+            continue
+        qp = has_qp(plats)
         ts = float(rec.get("_dataTimestamp") or 0)
         if ts < best.get(qp, -1):
             continue
