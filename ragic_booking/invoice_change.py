@@ -72,9 +72,10 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
         for w in {p["wave"] for _f, p in pairs}:
             orders[w] = dict(reader(rf.FORM_ORDER, rids[w]), **ch.override(snap, w))
         recs = {f["rid"]: reader(ia.FORM_INVOICE, f["rid"]) or {} for f in old["forms"]}
+        recs = {r: (x if x.get("單號") else {}) for r, x in recs.items()}   # 已刪除的單 Ragic 可能回錯誤訊息而不是空的
         gone = [f["no"] or f["rid"] for f, _p in pairs if not recs[f["rid"]]]
         if gone:
-            raise RuntimeError("讀不到申請單 " + "、".join(gone) + "，請到 Ragic 確認是否已刪除")
+            raise RuntimeError("讀不到申請單 " + "、".join(gone) + "；如果是在 Ragic 刪掉了，請先到「CUE 管理」按「🔄 與 Ragic 同步」")
     except Exception as e:  # noqa: BLE001
         return dict(old, error=f"更新發票申請單前檢查失敗：{e}")
     for f, p in pairs:
@@ -124,7 +125,8 @@ def status_lines(snap, reader=None):
     out = []
     for f in (snap.get("invoice_apply") or {}).get("forms") or []:
         rec = reader(ia.FORM_INVOICE, f["rid"]) or {}
+        rec = rec if rec.get("單號") else {}
         no = opened(rec)
-        out.append(f"{f['no'] or '#' + f['rid']}：" + ("讀不到，請到 Ragic 確認" if not rec else
+        out.append(f"{f['no'] or '#' + f['rid']}：" + ("在 Ragic 讀不到；如果已刪除，請先到「CUE 管理」按「🔄 與 Ragic 同步」" if not rec else
                    f"發票已開立（{no}），有異動要走「發票開立異動申請表」" if no else "還沒開立，有異動會更新這張申請單"))
     return out

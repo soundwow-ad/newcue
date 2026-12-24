@@ -1076,6 +1076,33 @@ def show_invoice_msgs(key):
         st.caption("重送：到「📁 CUE 管理」選這份 CUE，按「🧾 送出發票申請」。")
 
 
+def _invoice_refresh(snap, company, key_prefix, saver):
+    """🔄 與 Ragic 同步：有人在 Ragic 刪單、送簽、開立後，更新這裡的紀錄（只讀 Ragic，不改 Ragic）。"""
+    mk = f"{key_prefix}_inv_refresh_msg"
+    for kind, text in st.session_state.pop(mk, []):
+        getattr(st, kind)(text)
+    at = (snap.get("invoice_apply") or {}).get("synced")
+    clicked = st.button("🔄 與 Ragic 同步", key=f"{key_prefix}_inv_refresh", disabled=not write_enabled(),
+                        help="讀取 Ragic 目前的狀態：刪除、簽核、退回、是否已開立。只更新這裡的紀錄，不會改 Ragic。")
+    st.caption(f"上次同步 {at}" if at else "下面是送出當時的狀態；在 Ragic 刪除、送簽或開立後，按上面按鈕更新。")
+    if not clicked:
+        return
+    from ragic_booking import invoice_refresh, test_log
+    try:
+        with st.spinner("讀取 Ragic 中…"):
+            ap, msgs = invoice_refresh.refresh(snap, order_company=company, at=datetime_now(),
+                                               remark_mark=test_log.TEST_MARK if test_mode() else "")
+    except Exception as e:  # noqa: BLE001
+        st.error(f"讀取 Ragic 失敗，紀錄沒有變動：{e}")
+        return
+    r = saver(lambda s: s.__setitem__("invoice_apply", ap))
+    if not r.ok:
+        st.error(f"同步結果存檔失敗：{r.error}")
+        return
+    st.session_state[mk] = msgs
+    st.rerun()
+
+
 def render_invoice_apply(snap, key_prefix, saver, load_files):
     """已訂檔的 CUE：發票申請單狀態；沒完成的可單獨重送（不重建訂檔）。load_files()＝{"cue": (檔名, bytes), "sign": ...}。"""
     import os
@@ -1086,6 +1113,7 @@ def render_invoice_apply(snap, key_prefix, saver, load_files):
         return
     st.markdown("#### 🧾 發票申請單")
     company = ((snap.get("review") or {}).get("params") or {}).get("公司") or ""
+    _invoice_refresh(snap, company, key_prefix, saver)
     ap = snap.get("invoice_apply") or {}
     old = ia.stale(snap, company)
     import cue_store as cs

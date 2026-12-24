@@ -257,7 +257,11 @@ def messages(res):
         out += [("warning", f"{name}：{t}") for t in f.get("todo") or []]
         if f["diff"] and not f.get("todo"):
             out.append(("warning", f"{name} 跟發票資訊不一致，請到 Ragic 核對：" + "；".join(f["diff"])))
-        if f["sign"] not in STARTED:
+        if f.get("opened"):
+            out.append(("success", f"{name} 財務已開立發票：{f['opened']}"))
+        elif f["sign"] == REJECTED:
+            out.append(("warning", f"{name} 已被退回，請到 Ragic 處理：{rf.form_url(FORM_INVOICE, f['rid'])}"))
+        elif f["sign"] not in STARTED:
             out.append(("warning", f"{name} 還沒開始簽核，請到 Ragic 打開這張單按「開始簽核」：{rf.form_url(FORM_INVOICE, f['rid'])}"))
     if (res or {}).get("error"):
         out.append(("error", "發票申請要處理：" + res["error"] + "。（訂檔已建立，不用重送訂檔）"))

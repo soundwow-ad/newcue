@@ -48,6 +48,11 @@ def _open_invoice(rid):
     st.cache_data.clear()
 
 
+def _delete_invoice(rid):
+    fr.STORE.forms[fr.FORM_INVOICE].pop(rid, None)
+    st.cache_data.clear()
+
+
 def render_banner():
     """頁首：提醒是假資料＋檢視收到的內容。"""
     st.warning("🧪 **測試模式**：客戶、CUE號、訂檔、發票申請單都是假的，不會進公司 Ragic；重新啟動後清空。請勿在這裡做要給客戶的 CUE。")
@@ -73,6 +78,8 @@ def render_banner():
                 st.dataframe([{a: str(b) for a, b in r.items()} for r in rows], hide_index=True, use_container_width=True)
             if form == fr.FORM_INVOICE and not main.get("發票號碼"):   # 用 on_click：中途 rerun 會讓下方畫面的選擇被重設
                 st.button("🧪 模擬財務開立這張發票", key="fake_open_inv", on_click=_open_invoice, args=(rid,))
+            if form == fr.FORM_INVOICE:
+                st.button("🧪 模擬在 Ragic 刪除這張單", key="fake_del_inv", on_click=_delete_invoice, args=(rid,))
         if st.button("🗑 清空測試資料（所有人的）", key="fake_reset"):
             with fr._LOCK:
                 fr.STORE.reset()
