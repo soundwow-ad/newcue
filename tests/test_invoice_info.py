@@ -48,7 +48,7 @@ def test_分兩次第二次自動算():
     assert "第2張 2027/02/01 開 50,000（未稅）" in ii.suggest(s, i)
     assert ii.missing(s, i) == []
     assert "第2次金額要大於 0" in ii.missing(s, dict(i, amounts=[250000]))[0]
-    assert "第2次開立日" in ii.missing(s, dict(i, dates=["2027-01-04"]))[0]
+    assert ii.missing(s, dict(i, dates=["2027-01-04"])) == []      # 開立日非必填
 
 
 def test_多波合開與分波():

@@ -81,6 +81,17 @@ def plan(snap, order_company=""):
     return out
 
 
+def dated(form):
+    """這張單的開立日都填了（分兩次開要兩個日期）。沒填的先不建，等補了再建。"""
+    return bool(form["item"]["date"]) and (not form["second"] or bool(form["second"]["date"]))
+
+
+def waiting(snap, order_company=""):
+    """還沒建、而且在等開立日的申請單數。"""
+    done = {f["key"] for f in (snap.get("invoice_apply") or {}).get("forms") or []}
+    return len([f for f in plan(snap, order_company) if f["key"] not in done and not dated(f)])
+
+
 def payload(form, order, *, applicant, remark, tax=""):
     """一張申請單的主表欄位 {欄位ID: 值}；order＝讀回的訂檔（欄名）。"""
     it, second = form["item"], form["second"]
@@ -170,6 +181,8 @@ def apply_all(snap, *, applicant, files=None, order_company="", remark_mark="", 
         return dict(snap["invoice_apply"], error=old)
     out = {"forms": list(prev), "error": "", "at": at, "by": applicant, "sig": _sig(snap, order_company)}
     todo = [f for f in plan(snap, order_company) if f["key"] not in done]
+    out["wait"] = len([f for f in todo if not dated(f)])
+    todo = [f for f in todo if dated(f)]
     if not todo:
         return out
     rids = {int(o["wave"]): str(o["rid"]) for o in (snap.get("booking") or {}).get("orders", []) if o.get("rid")}
@@ -234,18 +247,18 @@ def pending(snap, order_company=""):
 
 
 def blanks(snap, order_company=""):
-    """申請單必填但還空白的欄位（送訂檔前就擋，免得訂檔建好、發票才失敗）。開立日由訂檔必填檢查列出。"""
+    """申請單必填但還空白的欄位（送訂檔前就擋，免得訂檔建好、發票才失敗）。開立日可以之後補，不在這裡擋。"""
     need = (("company", "開立公司"), ("title", "抬頭"), ("tax", "統編"))
     fs = plan(snap, order_company)
     return [f"發票資訊：{label}" for k, label in need if any(not str(f["item"][k] or "").strip() for f in fs)]
 
 
 def missing(snap, order_company=""):
-    """單獨送發票申請前的缺項（開立日平常由訂檔必填檢查，這裡要自己查）。"""
-    out = ii.missing(snap, ii.input_of(snap)) + blanks(snap, order_company)
-    if any(not f["item"]["date"] for f in plan(snap, order_company)):
-        out.append("發票資訊：開立日")
-    return list(dict.fromkeys(out))
+    """單獨送發票申請前的缺項（開立日另由 waiting 處理）。"""
+    return list(dict.fromkeys(ii.missing(snap, ii.input_of(snap)) + blanks(snap, order_company)))
+
+
+WAIT_HINT = "到「CUE 管理 → 🔁 異動回簽 CUE」填上開立日、勾「這次不用重新回簽」送出，就會一起補上"
 
 
 def messages(res):
@@ -265,6 +278,8 @@ def messages(res):
             out.append(("warning", f"{name} 已被退回，請到 Ragic 處理：{rf.form_url(FORM_INVOICE, f['rid'])}"))
         elif f["sign"] not in STARTED:
             out.append(("warning", f"{name} 還沒開始簽核，請到 Ragic 打開這張單按「開始簽核」：{rf.form_url(FORM_INVOICE, f['rid'])}"))
+    if (res or {}).get("wait"):
+        out.append(("warning", f"還有 {res['wait']} 張發票沒填開立日，還沒建立發票申請單。{WAIT_HINT}。"))
     if (res or {}).get("error"):
         out.append(("error", "發票申請要處理：" + res["error"] + "。（訂檔已建立，不用重送訂檔）"))
     return out

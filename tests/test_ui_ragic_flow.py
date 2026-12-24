@@ -458,7 +458,7 @@ def test_order_panel_inline_customer_and_fields():
     _ok(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "發票開立日（發票欄位）" in btn.help and "現折開立方式" in btn.help
+    assert btn.disabled and "開立日" not in btn.help and "現折開立方式" in btn.help
     _fill_invoice(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     _confirm(at)

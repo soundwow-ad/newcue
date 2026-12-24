@@ -228,7 +228,7 @@ def needs_amount(snap, inp):
 
 # ---------------------------------------------------------------- 檢查
 def missing(snap, inp):
-    """送出訂檔前的缺項（出 CUE 階段可留空）。第一張／各波的開立日由訂檔必填檢查列出，這裡不重複。"""
+    """送出訂檔前的缺項（出 CUE 階段可留空）。開立日不擋訂檔（Danny 12-24），沒填的那張等補了日期才建發票申請單。"""
     out = []
     cust = snap.get("customer") or {}
     rate = rate_pct(cust.get("現折"))
@@ -242,9 +242,7 @@ def missing(snap, inp):
         out.append("發票張數（波段數改過，請重選）")
         return [f"發票資訊：{x}" for x in out]
     items = build_items(snap, inp)
-    for i, it in enumerate(items):
-        if not it["date"] and i and inp["mode"] != BY_WAVE and it["kind"] != "製作費":
-            out.append(f"{it['label']}開立日")
+    for it in items:
         if it["amount"] is None:
             out.append(f"{it['label']}金額")
         elif int(it["amount"]) <= 0 and inp["mode"] in (TWICE, CUSTOM) and it["kind"] != "製作費":

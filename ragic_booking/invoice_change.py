@@ -101,6 +101,9 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
         return dict(old, error=f"更新發票申請單前檢查失敗：{e}")
     for f, p in pairs:
         rec = recs[f["rid"]]
+        if not ia.dated(p):      # 已建的申請單不能把日期清成空白
+            forms.append(dict(f, key=p["key"], note="", notify="", todo=["發票資訊的開立日是空的，系統沒有更新這張，請補上日期再送一次異動"]))
+            continue
         want = ia.payload(p, orders[p["wave"]], applicant=applicant, remark=remark, tax=tax)
         want.pop(F.申請人, None)          # 申請人維持原本送的人
         diff, no = ia.compare(want, rec), opened(rec)

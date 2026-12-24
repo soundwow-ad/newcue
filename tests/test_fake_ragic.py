@@ -138,7 +138,7 @@ def test_交換案除佣乘三成(fake, tmp_path):
     assert float(r["除佣實收總計(未稅)"]) == pytest.approx(float(r["實收金額總計(未稅)"]) * 0.3, abs=1)
 
 
-def test_沒填發票開立日要列為缺項(fake):
+def test_沒填發票開立日也能訂檔(fake):
     snap = _snap(rf.search_customers("測試餅乾")[0])
     miss = oc.missing(snap, oc.build_orders(snap, applicant="x", company="東吳", 收款日期="2027/03/31"))["訂檔"]
-    assert any("發票開立日（發票欄位）" in m for m in miss)
+    assert not any("開立日" in m for m in miss)

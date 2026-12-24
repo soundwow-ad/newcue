@@ -35,6 +35,8 @@ def render(snap, saved, has_sign=False, here=False):
     if now is None:
         st.caption("✅ 已完成。客戶之後要改，請到「📁 CUE 管理 → 異動回簽 CUE」。")
     else:
-        tip = "　發票資訊還沒填完，送出前要補。" if not done[1] and now != 1 else ""
+        import invoice_info as ii
+        need = bool(ii.missing(snap, ii.input_of(snap)))
+        tip = "" if done[1] or now == 1 else "　發票資訊還沒填完，送出前要補。" if need else "　發票開立日還沒填，可以之後再補。"
         hint = "客戶回簽後，在下方申請 CUE號、上傳回簽檔。" if here and now == 3 else HINT[now]
         st.caption(f"👉 下一步：{hint}{tip}")

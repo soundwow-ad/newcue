@@ -1131,15 +1131,16 @@ def render_invoice_apply(snap, key_prefix, saver, load_files):
     ap = snap.get("invoice_apply") or {}
     old = ia.stale(snap, company)
     import cue_store as cs
-    for kind, text in ia.messages(dict(ap, error="" if old else ap.get("error"))):
+    wait = ia.waiting(snap, company)
+    for kind, text in ia.messages(dict(ap, error="" if old else ap.get("error"), wait=0 if old else wait)):
         getattr(st, kind)(text)
     if old:      # 改過 CUE 還沒送異動是正常步驟，不用紅框；訂檔送完發票卻沒跟上才是錯誤
         (st.error if cs.status_of(snap) == cs.BOOKED else st.info)(old + (f"（{ap['error']}）" if ap.get("error") else "") + "。")
     if old and not (invoice_enabled() and cs.status_of(snap) == cs.BOOKED):   # 訂檔已更新、只剩發票沒同步成功 → 往下可重送
         return
-    n = ia.pending(snap, company)
+    n = ia.pending(snap, company) - wait
     if not n and not old:
-        if not ap.get("forms"):
+        if not ap.get("forms") and not wait:
             st.caption("這份沒有要開的發票（金額為 0）。")
         return
     if not invoice_enabled():

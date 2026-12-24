@@ -206,7 +206,6 @@ def _missing(form, rec):
                                              "CUE表秒數", "CUE表總檔數", "電台播證開立名稱", "收款日期", "退佣", "客服", "客戶",
                                              "業務主管", "訂檔CUE表", "客戶回簽檔")}
         need["現折%"], need["業務(開發客戶)"] = _O.現折pct, _O.業務開發客戶
-        need["發票開立日(業務)"] = _O.發票開立日業務
     elif form == rf.FORM_CUSTOMER:
         C = rf.CustomerWriteF
         need = {n: getattr(C, n) for n, _h in rf.REQUIRED_CUSTOMER_HARD}

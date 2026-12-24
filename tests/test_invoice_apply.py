@@ -124,10 +124,9 @@ def test_比對抓得到統編差一碼():
     assert [x.split("：")[0] for x in ia.compare(p, rec)] == ["開立發票統編"]
 
 
-def test_沒開始簽核要提醒_缺開立日擋下(fake, tmp_path):   # noqa: F811
+def test_沒開始簽核要提醒_缺開立公司擋下(fake, tmp_path):   # noqa: F811
     f = {"no": "TC-9", "rid": "9", "label": "", "order_no": "OD", "date": "", "note": "", "diff": [], "sign": "N"}
     assert "開始簽核" in ia.messages({"forms": [f]})[1][1]
-    assert ia.missing(_ready(tmp_path, dates=[]), "東吳") == ["發票資訊：開立日"]
     assert ia.blanks(_ready(tmp_path)) == ["發票資訊：開立公司"]
 
 
@@ -141,3 +140,29 @@ def test_建單後連動欄位也核對():
     p = {ia.InvF.客戶: "甲公司", ia.InvF.平台: ["新鮮視", "企頻"], ia.InvF.除佣實收總計: "100.50"}
     rec = {"客戶": "乙公司", "平台": ["企頻", "新鮮視"], "除佣實收總計(未稅)": "100.5"}
     assert [x.split("：")[0] for x in ia.compare(p, rec, linked=True)] == ["客戶"] and ia.compare(p, rec) == []
+
+
+def test_沒填開立日_先不建單_補了才建(fake, tmp_path):   # noqa: F811
+    from ragic_booking import invoice_change as ic
+    snap = _ready(tmp_path, dates=[])
+    assert ii.missing(snap, ii.input_of(snap)) == [] and ia.missing(snap, "東吳") == []
+    ap = _go(snap, tmp_path)
+    assert not ap["forms"] and not ap["error"] and ap["wait"] == 1 and not _forms()
+    assert any("沒填開立日" in t for _k, t in ia.messages(ap))
+    _inv(snap, dates=["2027-02-01"])
+    snap["invoice_apply"] = ic.sync(snap, applicant="測試客服", order_company="東吳")
+    assert [f["發票開立日"] for f in _forms()] == ["2027/02/01"] and not snap["invoice_apply"]["wait"]
+    _inv(snap, dates=[])                              # 已建單後清掉日期：不能把 Ragic 的日期清空
+    ap = ic.sync(snap, applicant="測試客服", order_company="東吳")
+    assert _forms()[0]["發票開立日"] == "2027/02/01" and "開立日是空的" in ap["forms"][0]["todo"][0]
+
+
+def test_分波_只填一波_先建那一波(fake, tmp_path):   # noqa: F811
+    from ragic_booking import invoice_change as ic
+    snap = _ready(tmp_path, waves=2, mode=ii.BY_WAVE, dates=["2027-02-01", ""])
+    ap = _go(snap, tmp_path)
+    assert len(_forms()) == 1 and ap["wait"] == 1 and not ap["error"]
+    _inv(snap, dates=["2027-02-01", "2027-03-01"])
+    snap["invoice_apply"] = ic.sync(snap, applicant="測試客服", order_company="東吳")
+    assert sorted(f["發票開立日"] for f in _forms()) == ["2027/02/01", "2027/03/01"]
+    assert not snap["invoice_apply"]["wait"] and not snap["invoice_apply"]["error"]

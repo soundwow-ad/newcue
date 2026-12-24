@@ -77,8 +77,8 @@ def _fields(snap, cur, key, cols=None):
     """一定要看的欄位：開立日、備註；客戶有現折才問怎麼開；主檔統編不能用才要填統編。回傳畫了哪些。"""
     ss, cust = st.session_state, snap.get("customer") or {}
     a, b = cols or st.columns([1, 3])
-    a.date_input("發票開立日", key=key("date0", _d((cur["dates"] or [""])[0])),
-                 help="內部用，不印在 CUE 上。報價階段可留空，送出訂檔前要填。分次或分波開時，這裡是第一張的日期。")
+    a.date_input("發票開立日（可之後補）", key=key("date0", _d((cur["dates"] or [""])[0])),
+                 help="內部用，不印在 CUE 上。非必填：沒填也能訂檔，補了日期才會建立發票申請單。分次或分波開時，這裡是第一張的日期。")
     b.text_area("發票備註（打什麼，發票申請單就帶什麼）", height=68, key=key("remark", cur["remark"]),
                 placeholder="例：電子發票，請備註走期與個案名；沒有可留空")
     drawn = {"date0", "remark"}
@@ -135,11 +135,12 @@ def render(snap, *, base=None, prefix="inv", compact=False):
         inp = _form(snap, cur, key, modes, drawn)
     items = ii.build_items(snap, inp)
     gaps = [x.removeprefix("發票資訊：") for x in ii.missing(snap, inp)]
-    need = items if inp["mode"] == ii.BY_WAVE else items[:1]
-    gaps = [f"{it['label']}發票開立日" for it in need if not it["date"] and it["kind"] != "製作費"] + gaps
+    nodate = [it["label"] or "發票" for it in items if not it["date"] and it["kind"] != "製作費"]
     with line:
         if gaps:
             st.caption("🧾 發票：送出訂檔前還要補 " + "、".join(gaps))
+        elif nodate:
+            st.caption(f"🧾 {'、'.join(nodate)}開立日還沒填：可以先存檔、訂檔，補了日期才會建立發票申請單。")
         else:
             st.caption("🧾 發票：" + "；".join(f"{it['label'] + ' ' if it['label'] else ''}{ii.slash(it['date'])} 開 {int(it['amount']):,}（未稅）"
                                             for it in items))
