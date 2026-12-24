@@ -285,6 +285,10 @@ def _write(form, rid, data, files, js):
             return {"status": "ERROR", "code": 404, "msg": f"（假 Ragic）找不到 {form}/{rid}"}
         if form == FORM_INVOICE and "測試鎖定" in str(rec.get(InvF.備註, "")):   # 備註寫「測試鎖定」＝簽核中不給改
             return {"status": "ERROR", "code": 403, "msg": "（假 Ragic）簽核中已鎖定，不能修改"}
+        for k in (files or {}):      # 附件欄是附加，不會取代（12-24 真 Ragic 實測）
+            old = rec.get(k) or []
+            if k in main and old:
+                main[k] = (old if isinstance(old, list) else [old]) + [main[k]]
         rec.update(main)
         rec["_ts"] = time.time() * 1000
     else:
@@ -293,6 +297,11 @@ def _write(form, rid, data, files, js):
         miss = _missing(form, rec)
         if miss:
             return {"status": "INVALID", "code": 303, "msg": "（假 Ragic）必填欄位未填：" + "、".join(miss)}
+    if form == FORM_INVOICE and main.get(InvF.訂檔單號):      # 存訂檔單號時，附件從訂檔連動（蓋掉一起送的檔案）
+        src = _find(rf.FORM_ORDER, _O.訂檔單號, main[InvF.訂檔單號])
+        for mine, his in ((InvF.訂檔CUE表, _O.訂檔CUE表), (InvF.客戶回簽檔, _O.客戶回簽檔)):
+            if src.get(his):
+                rec[mine] = list(src[his]) if isinstance(src[his], list) else src[his]
     _merge_subs(rec, subs)
     _derive(form, rec, not rid)
     if form == FORM_INVOICE and not rid:

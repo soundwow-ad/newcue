@@ -51,6 +51,16 @@ def _full(p):
     return {**{fid: "" for fid in ia._CHECK.values()}, **p}
 
 
+def _vals(v):
+    return [str(x) for x in (v if isinstance(v, (list, tuple)) else [v]) if x]
+
+
+def _linked(rec, order, col, path):
+    """發票單存檔時 Ragic 會從訂檔連動附件；這次的檔案已連動過來就不要再傳（12-24 真 Ragic 實測：附件是附加，再傳會重複）。"""
+    src, have = _vals(order.get(col)), set(_vals(rec.get(col)))
+    return bool(src) and os.path.basename(path) in src[-1] and set(src) <= have
+
+
 def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at="",
          reader=None, updater=None, uploader=None, **kw):
     """回傳要存進 snap["invoice_apply"] 的內容。沒送過申請單的照第一次送的規則（含防重複）。kw 轉給 apply_all。"""
@@ -66,6 +76,7 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
     rids = {int(o["wave"]): str(o["rid"]) for o in (snap.get("booking") or {}).get("orders", []) if o.get("rid")}
     remark = remark_mark + str(ia.ii.input_of(snap)["remark"] or "")
     tax = str((snap.get("customer") or {}).get("統編") or "")
+    skipped = {int(o["wave"]) for o in (snap.get("booking") or {}).get("orders", []) if o.get("action") == "未更新"}   # 走異動單的波段，訂檔上還是舊檔
     pairs, extra = _pair(old["forms"], ia.plan(snap, order_company))
     forms, orders = [], {}
     try:      # 先全部讀完再動手，避免改一半才發現讀不到
@@ -92,14 +103,17 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
                 todo.append("發票已開立，系統沒有更新。請到 Ragic 填「發票開立異動申請表」：" + _paper(rec, want, no))
         else:
             err = ""
-            if diff:
+            new_files = [(k, fid, col, files[k]) for k, fid, col in _FILES if (files or {}).get(k) and os.path.exists(files[k])]
+            use_link = p["wave"] not in skipped
+            order = orders[p["wave"]]
+            if diff or (use_link and any(not _linked(rec, order, col, path) for _k, _f, col, path in new_files)):   # 存一次才會連動附件
                 r = updater(ia.FORM_INVOICE, f["rid"], _full(want))
                 err = "" if r.ok else str(r.error)
             names = {}
-            for k, fid, col in _FILES:
-                path = (files or {}).get(k)
-                if path and os.path.exists(path):
-                    names[col] = os.path.basename(path) if uploader(ia.FORM_INVOICE, f["rid"], fid, path).ok else None
+            now = (reader(ia.FORM_INVOICE, f["rid"]) or {}) if new_files and use_link else {}
+            for _k, fid, col, path in new_files:
+                ok = (use_link and _linked(now, order, col, path)) or uploader(ia.FORM_INVOICE, f["rid"], fid, path).ok
+                names[col] = os.path.basename(path) if ok else None
             rec = reader(ia.FORM_INVOICE, f["rid"]) or {}
             left = ia.compare(want, rec)
             if left:
@@ -108,7 +122,7 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
                 note = "已更新"
             lost = [c for c, n in names.items() if not n or n not in str(rec.get(c) or "")]
             if lost:
-                todo.append("附件沒有換成新的：" + "、".join(lost))
+                todo.append("附件沒有加上新的：" + "、".join(lost))
         forms.append(dict(ia._result(p, f["rid"], rec, want, note), todo=todo, date=str(rec.get("發票開立日") or "")))   # 顯示 Ragic 實際的日期
     for f in extra:
         no = opened(recs[f["rid"]])

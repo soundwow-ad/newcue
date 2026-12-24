@@ -48,7 +48,7 @@ def render(snap, od, key_prefix, *, can_form):
         if x["diff"]:
             st.html(_table(x["diff"]))
         elif x["route"] == ch.UPDATE:
-            st.caption("訂檔欄位沒有差異，只會換上這次的 CUE 表與回簽檔。")
+            st.caption("訂檔欄位沒有差異，只會加上這次的 CUE 表與回簽檔（舊檔會留著，最後一個是最新的）。")
         extra = ch.foreign_rows(x, d) if x["route"] == ch.UPDATE else []
         if extra:
             st.warning("Ragic 有 CUE 對不上的收入列，系統不會動，送出後請核對金額有沒有重複：" + "；".join(extra))

@@ -90,7 +90,7 @@ def test_直接更新_訂檔現折回簽檔與發票都換(env, monkeypatch):
     assert res["ok"] and not res["changes"] and any("收入明細" in x for x in res["summary"])
     r = rw.read_record(rf.FORM_ORDER, snap["booking"]["orders"][0]["rid"])
     assert (r["實收金額總計(未稅)"], r["平台檔數總計"], r["現折%"]) == ("150000", "90", "0.03")
-    assert "新回簽" in r["客戶回簽檔/業務回簽檔"]
+    assert "新回簽" in r["客戶回簽檔/業務回簽檔"][-1]
     ap = _sync(env, snap)
     f, = _all(ia.FORM_INVOICE)
     assert f["實收金額總計(未稅)"] == "150000" and f["現折%"] == "0.03" and ap["forms"][0]["note"] == "已更新" and not ap["forms"][0]["todo"]
@@ -201,7 +201,7 @@ def test_鎖定改不了_提示財務(env, monkeypatch):
     _cut(snap, 0, 150000)
     _send(env, snap, date(2020, 1, 1), monkeypatch)
     todo = "".join(_sync(env, snap)["forms"][0]["todo"])
-    assert "聯絡財務" in todo and "鎖定" in todo and "附件沒有換成新的" in todo
+    assert "聯絡財務" in todo and "鎖定" in todo and "附件沒有加上新的" in todo
 
 
 def test_合開改分波_沿用一張補建一張_改回來多的提示作廢(env):
@@ -231,6 +231,21 @@ def test_附件被拒絕要報錯(monkeypatch, tmp_path):
     f.write_bytes(b"x")
     monkeypatch.setattr(rw.requests, "post", lambda *_a, **_k: fr._response("u", {"status": "INVALID", "msg": "locked"}))
     assert not rw.upload_file("forms12/17", "1", "1", str(f)).ok
+
+
+def test_附件是附加_發票單不重複(env, monkeypatch):
+    """12-24 真 Ragic：訂檔附件會連動到發票單，系統又傳一次 → 同一份新 CUE 出現兩次。"""
+    snap = _ready(env, 1)
+    _cut(snap, 0, 150000)
+    _send(env, snap, date(2020, 1, 1), monkeypatch)
+    new = str(env[0] / "新回簽.pdf")
+    for _ in range(2):      # 重送也不再多一份
+        ap = ic.sync(snap, applicant="測試客服", files={"cue": new, "sign": new}, order_company="東吳")
+        inv, = _all(ia.FORM_INVOICE)
+        for col in ("訂檔CUE表", "客戶回簽檔/業務回簽檔"):
+            assert len(inv[col]) == 2 and "新回簽" in inv[col][-1]      # 舊的一份＋新的一份
+        assert not ap["forms"][0]["todo"]
+        snap["invoice_apply"] = ap
 
 
 def test_負號與歸零列():
