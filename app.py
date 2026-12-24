@@ -6,6 +6,7 @@ Cue Sheet Pro (媒體排程生成系統)
 維護注意: 此系統依賴外部 Google Sheet 作為設定檔，以及 LibreOffice 進行 PDF 轉檔。
 """
 
+import tw_time  # noqa: F401  最先載入：主機是 UTC，時區先固定成台灣
 import calendar
 import streamlit as st
 import traceback
