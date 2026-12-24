@@ -55,6 +55,16 @@ def _vals(v):
     return [str(x) for x in (v if isinstance(v, (list, tuple)) else [v]) if x]
 
 
+def _moved(want, rec):
+    """改了哪些欄位（舊 → 新），給客服通知財務用。"""
+    out = []
+    for name, fid in ia._CHECK.items():
+        a, b = (ia._norm(x, name in ia._NUM) for x in (rec.get(name), want.get(fid)))
+        if a != b:
+            out.append(f"{name} {a or '空白'} → {b or '空白'}")
+    return "；".join(out)
+
+
 def _linked(rec, order, col, path):
     """發票單存檔時 Ragic 會從訂檔連動附件；這次的檔案已連動過來就不要再傳（12-24 真 Ragic 實測：附件是附加，再傳會重複）。"""
     src, have = _vals(order.get(col)), set(_vals(rec.get(col)))
@@ -94,7 +104,7 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
         want = ia.payload(p, orders[p["wave"]], applicant=applicant, remark=remark, tax=tax)
         want.pop(F.申請人, None)          # 申請人維持原本送的人
         diff, no = ia.compare(want, rec), opened(rec)
-        todo, note = [], ""
+        todo, note, notify, before = [], "", "", rec
         if str(rec.get("簽核狀態") or "") == ia.REJECTED:
             if diff:
                 todo.append("這張已被退回，系統沒有更新，請到 Ragic 處理")
@@ -120,10 +130,12 @@ def sync(snap, *, applicant, files=None, order_company="", remark_mark="", at=""
                 todo.append("Ragic 沒有改成功（可能已進簽核鎖定）" + (f"：{err[:120]}" if err else "") + "。請聯絡財務改這幾欄：" + "；".join(left))
             elif diff:
                 note = "已更新"
+                if str(rec.get("簽核狀態") or "") in ia.STARTED:
+                    notify = _moved(want, before)
             lost = [c for c, n in names.items() if not n or n not in str(rec.get(c) or "")]
             if lost:
                 todo.append("附件沒有加上新的：" + "、".join(lost))
-        forms.append(dict(ia._result(p, f["rid"], rec, want, note), todo=todo, date=str(rec.get("發票開立日") or "")))   # 顯示 Ragic 實際的日期
+        forms.append(dict(ia._result(p, f["rid"], rec, want, note), todo=todo, notify=notify, date=str(rec.get("發票開立日") or "")))   # 顯示 Ragic 實際的日期
     for f in extra:
         no = opened(recs[f["rid"]])
         forms.append(dict(f, key=f"x{f['rid']}", diff=[], note="", todo=[

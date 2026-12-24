@@ -20,7 +20,7 @@ def render_logic_panel(logs, use_list_price_for_spots=False, rebate_logs=None, b
     if not logs and not (rebate_logs or []) and not (bonus_rebate_logs or []):
         return
 
-    st.markdown("### 🧮 運算邏輯詳細面板 (透明化運算)")
+    st.markdown("### 🧮 運算明細（核對用，可略過）")
     if use_list_price_for_spots:
         st.caption("📌 **交換合約**：檔次依**定價 (List Price)** 計算，不提供優惠回饋。")
 

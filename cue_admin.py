@@ -17,6 +17,7 @@ import ragic_ui
 from ragic_booking import order_change as ch
 
 VIEWS = ["📁 全部存檔", "🔁 異動回簽 CUE（已訂檔的）"]
+STATUS_NAME = {"未成交": "還沒送訂檔", "成交": "已送訂檔"}   # 顯示名
 STATUS_FILTER = ["全部", "加贈待核准", "未成交", "成交", "退回"]
 
 
@@ -67,7 +68,7 @@ def _row(rec, snap):
         "模式": MODE_LABEL.get(snap.get("mode"), snap.get("mode") or ""),
         "走期": f"{_date(h.get('start'))}～{_date(h.get('end'))}",
         "實收": reg.net_total(snap),
-        "狀態": cs.status_of(snap),
+        "狀態": ragic_ui.STATUS_LABEL.get(cs.status_of(snap), cs.status_of(snap)),
         "CUE號": (snap.get("booking") or {}).get("cue_id", ""),
         "版本": snap.get("version"),
         "最後修改": f"{last.get('at', '')} {last.get('by', '')}",
@@ -131,7 +132,8 @@ def render_manage():
                 "2. 收到新回簽後回到這裡選那一份，上傳回簽檔，核對前後差異再送出。\n"
                 "3. 只改發票開立日、抬頭、備註：不用開啟 CUE，直接在下方改。")
     c1, c2 = st.columns([1, 2])
-    flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status")
+    flt = c1.selectbox("狀態", STATUS_FILTER, key="adm_status",
+                       format_func=lambda x: f"{STATUS_NAME.get(x, x)}（{sum(_status_ok(s, x) for _r, s in items)}）")
     kw = c2.text_input("搜尋（編號、客戶、產品、CUE號）", key="adm_kw").strip()
     rows = []
     for r, s in items:
@@ -146,10 +148,12 @@ def render_manage():
         st.caption("沒有符合的存檔。")
         return
     st.dataframe([x[2] for x in rows], hide_index=True, use_container_width=True,
-                 column_config={"實收": st.column_config.NumberColumn(format="$%d")})
-    idx = st.selectbox("選一份", range(len(rows)), key="adm_pick",
-                       format_func=lambda i: f"{rows[i][2]['編號']}｜{rows[i][2]['客戶']} {rows[i][2]['產品']}｜{rows[i][2]['狀態']}")
-    rec, snap, _row_d = rows[idx]
+                 column_config={"實收": st.column_config.NumberColumn(format="localized")})
+    by = {str(x[0]["_ragicId"]): x for x in rows}      # 記紀錄編號不記第幾筆：填到一半有人新存一份，也不會跳到別份 CUE
+    name = lambda k: "｜".join((by[k][2]["編號"], f"{by[k][2]['客戶']} {by[k][2]['產品']}", by[k][2]["狀態"]))   # noqa: E731
+    rec, snap, _row_d = by[st.selectbox("選一份", list(by), key="adm_pick", format_func=name)]
+    import flow_steps
+    flow_steps.render(snap, True, bool((snap.get("review") or {}).get("signback")), here=True)
     with st.expander("異動紀錄", expanded=False):
         for h in reversed(snap.get("history", [])):
             st.caption(f"v{h['v']}｜{h['at']}｜{h['by']}：" + "；".join(h.get("changes", [])))
@@ -211,11 +215,16 @@ def _invoice_box(rec, snap):
         st.session_state.pop("adm_inv")   # 下面就會顯示同一份結果，不重複
 
     def saver(fn):
+        import save_guard
+        clash = save_guard.conflict(url, key, rec["_ragicId"], snap)
+        if clash:
+            return cue2.SaveResult(False, error=clash)
         new = ragic_ui.json_copy(snap)
         fn(new)
         r = cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, cs.legacy_part(cue2.details_of(rec)))},
                              rid=rec["_ragicId"])
         if r.ok:
+            save_guard.touch(rec["_ragicId"], snap, new)
             ragic_ui.all_saved.clear()
             st.cache_data.clear()
         return r
@@ -239,8 +248,15 @@ def _gift_box(rec, snap):
     url, key = ragic_ui._ragic_conn()
 
     def save(new):
+        import save_guard
+        clash = save_guard.conflict(url, key, rec["_ragicId"], snap)
+        if clash:
+            return cue2.SaveResult(False, error=clash)
         legacy = cs.legacy_part(cue2.details_of(rec))
-        return cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, legacy)}, rid=rec["_ragicId"])
+        r = cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, legacy)}, rid=rec["_ragicId"])
+        if r.ok:
+            save_guard.touch(rec["_ragicId"], snap, new)
+        return r
 
     if ragic_ui.render_gift_review_box(snap, save, "adm"):
         ragic_ui.all_saved.clear()
@@ -259,11 +275,17 @@ def _submit_box(rec, snap):
     # 每份 CUE 用自己的欄位 key：共用 key 時，切到另一份會沿用上一份填的公司、收款日、退佣、回簽檔
     kp = f"adm_r{rec['_ragicId']}"
 
+    import save_guard
+
     def saver(fn):   # ⓪ 申請／沿用 CUE號：改快照後只寫回 details
+        clash = save_guard.conflict(url, key, rec["_ragicId"], snap)
+        if clash:
+            return cue2.SaveResult(False, error=clash)
         new = ragic_ui.json_copy(snap)
         fn(new)
         r = cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(new, legacy)}, rid=rec["_ragicId"])
         if r.ok:
+            save_guard.touch(rec["_ragicId"], snap, new)
             ragic_ui.all_saved.clear()
             st.cache_data.clear()
         return r
@@ -276,6 +298,8 @@ def _submit_box(rec, snap):
     if not block:
         block = ragic_ui.order_confirm(snap, od, kp, version=f"v{snap.get('version', '')}",
                                        prev_sign=(snap.get("review") or {}).get("signback", ""))
+    if block:
+        st.caption("⚠️ 還不能送出，尚缺：" + "、".join(block))
     label = "📨 送出異動" if ch.active(snap) else "📨 補送訂檔" if snap.get("booking") else "📨 送出訂檔（成交）"
     if not st.button(label, key="adm_submit", disabled=bool(block),
                      help=("尚缺：" + "、".join(block)) if block else "以 ⓪ 的 CUE號 建立各波訂檔，算成交。"):
@@ -288,6 +312,11 @@ def _submit_box(rec, snap):
         return
     files_d = {"xlsx": (val.split("@", 1)[-1], xl)}
     u = ragic_ui.current_user() or {}
+    clash = save_guard.conflict(url, key, rec["_ragicId"], snap)
+    if clash:      # 兩位客服同時處理同一份、或業務剛改過
+        st.error(clash + "。")
+        ragic_ui.all_saved.clear()
+        return
     final = ragic_ui.json_copy(snap)
     res = ragic_ui._book(final, od, files_d, rid=rec["_ragicId"])
     if not res.get("ok"):
@@ -306,6 +335,7 @@ def _submit_box(rec, snap):
     if not sres.ok:
         st.error(f"訂檔已建立（CUE號 {final['booking'].get('cue_id')}），但回寫存檔失敗：{sres.error}，請通知系統管理員。")
         return
+    save_guard.touch(rec["_ragicId"], snap, final)
     ragic_ui.all_saved.clear()
     st.session_state["adm_msg"] = (f"✅ {reg.display_no(final)} 已送出{'異動' if ch.active(snap) else '訂檔'}：CUE號 {final['booking'].get('cue_id')}"
                                    + (f"。⚠️ 提醒：{res['warning']}（訂檔已在 Ragic，不用刪）" if res.get("warning") else ""))

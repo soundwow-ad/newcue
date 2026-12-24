@@ -1183,7 +1183,7 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
     p_str = f"{project_seconds_text(p)} {product_name}"
 
     st.markdown("---")
-    st.subheader("📥 檔案下載區")
+    st.subheader("📄 CUE 表預覽")
     html_preview = generate_html_preview(rows, ndays, p["start"], p["end"], client_name, client_tax_id, p_str, format_type,
                                          rem, total_list, grand_total, budget, prod_cost, medium_label=p["medium"])
     for idx, one_html in enumerate(html_preview if isinstance(html_preview, list) else [html_preview]):
@@ -1330,6 +1330,17 @@ def _render_mode_nav():
     return mode
 
 
+def _service_landing():
+    """客服登入後直接到 CUE 管理（客服的工作是送件，不是排 CUE）；每次登入只帶一次，之後照自己點的。"""
+    ss = st.session_state
+    who = (ragic_ui.current_user() or {}).get("email", "")
+    if ss.get("_landed") == who:
+        return
+    ss["_landed"] = who
+    if who and ragic_ui.is_service() and not ragic_ui.customer_ok() and ss.get("cue_mode") in (None, "簡易模式"):
+        ss["cue_mode"] = "CUE 管理"
+
+
 def _go_admin(mode):
     st.session_state["cue_mode"] = mode
 
@@ -1337,7 +1348,7 @@ def _go_admin(mode):
 def _render_admin_nav():
     """側欄：CUE 管理、統計（原本在製作模式那排）。"""
     cur = st.session_state.get("cue_mode")
-    c1, c2 = st.columns(2)
+    c1 = c2 = st.container()
     c1.button("📁 CUE 管理", key="nav_admin_manage", use_container_width=True, on_click=_go_admin, args=("CUE 管理",),
               type="primary" if cur == "CUE 管理" else "secondary")
     c2.button("📊 統計", key="nav_admin_stats", use_container_width=True, on_click=_go_admin, args=("統計",),
@@ -1362,159 +1373,159 @@ def main():
             st.stop()
         
         # --- Sidebar 邏輯 (登入與設定) ---
+        _service_landing()
         with st.sidebar:
-            with st.expander("ℹ️ 版本", expanded=False):
-                st.caption(f"Streamlit {st.__version__}")
             ragic_ui.render_login_sidebar()
             if _fake:
                 fake_ragic_ui.render_identity(ragic_ui.SS_USER)
             st.markdown("---")
-            ragic_ui.render_my_cues_sidebar()
-            st.markdown("---")
             _render_admin_nav()
             st.markdown("---")
-            st.header("🕵️ 主管登入")
-            if not st.session_state.is_supervisor:
-                pwd = st.text_input("輸入密碼", type="password", key="pwd_input")
-                if st.button("登入"):
-                    if pwd == SUPERVISOR_PASSWORD:
-                        st.session_state.is_supervisor = True
-                        st.session_state.pop("_supervisor_final_budget", None)
-                        st.session_state["supervisor_override_price"] = ""
-                        st.rerun()
-                    else:
-                        st.error("密碼錯誤")
-            else:
-                st.success("✅ 目前狀態：主管模式")
-                if st.button("登出"):
-                    st.session_state.is_supervisor = False
-                    st.rerun()
-            if st.session_state.is_supervisor:
-                st.markdown("#### 🔐 下載權限設定")
-                excel_allowed = st.checkbox(
-                    "允許一般業務下載 Excel",
-                    key="allow_sales_excel_download_ui",
-                )
-                pdf_allowed = st.checkbox(
-                    "允許一般業務下載 PDF",
-                    key="allow_sales_pdf_download_ui",
-                )
-                # 真正生效的設定值
-                st.session_state["allow_sales_excel_download"] = bool(excel_allowed)
-                st.session_state["allow_sales_pdf_download"] = bool(pdf_allowed)
-            else:
-                # 非主管也渲染同一組 checkbox（唯讀），避免 widget state 在登出後被清掉而回到預設 True
-                st.markdown("#### 🔐 下載權限設定")
-                st.session_state["allow_sales_excel_download_ui"] = bool(st.session_state.get("allow_sales_excel_download", True))
-                st.session_state["allow_sales_pdf_download_ui"] = bool(st.session_state.get("allow_sales_pdf_download", True))
-                st.checkbox(
-                    "允許一般業務下載 Excel",
-                    key="allow_sales_excel_download_ui",
-                    disabled=True,
-                )
-                st.checkbox(
-                    "允許一般業務下載 PDF",
-                    key="allow_sales_pdf_download_ui",
-                    disabled=True,
-                )
-            # 覆寫欄位：預設空白，輸入數字後才啟用覆寫
-            st.caption("🔒 專案優惠價覆寫")
-            _ov_raw = st.text_input("最終成交價", value=st.session_state.get("supervisor_override_price", ""), key="supervisor_override_price", label_visibility="collapsed", placeholder="留空則以總預算計", disabled=not st.session_state.is_supervisor)
-            if st.session_state.is_supervisor:
-                _ov_stripped = (_ov_raw or "").strip().replace(",", "")
-                if _ov_stripped:
-                    try:
-                        _ov_num = float(_ov_stripped)
-                        if _ov_num >= 0:
-                            st.session_state._supervisor_final_budget = _ov_num
-                            st.caption(f"⚠️ 以 ${_ov_num:,.0f} 結算")
-                        else:
+            ragic_ui.render_my_cues_sidebar()
+            st.markdown("---")
+            # 平常用不到的收起來（主管登入後自動展開）
+            with st.expander("⚙️ 主管登入與設定", expanded=bool(st.session_state.is_supervisor)):
+                st.markdown("**🕵️ 主管登入**")
+                if not st.session_state.is_supervisor:
+                    pwd = st.text_input("輸入密碼", type="password", key="pwd_input")
+                    if st.button("登入"):
+                        if pwd == SUPERVISOR_PASSWORD:
+                            st.session_state.is_supervisor = True
                             st.session_state.pop("_supervisor_final_budget", None)
-                            st.caption("請輸入 ≥ 0 的數字")
-                    except ValueError:
-                        st.session_state.pop("_supervisor_final_budget", None)
-                        st.caption("請輸入有效數字")
+                            st.session_state["supervisor_override_price"] = ""
+                            st.rerun()
+                        else:
+                            st.error("密碼錯誤")
                 else:
-                    st.session_state.pop("_supervisor_final_budget", None)
-            
-            st.markdown("---")
-            # --- 新增功能: Ragic 搜尋與載入 (強化版 UI) ---
-            st.subheader("🔍 搜尋舊排程")
-            search_kw = st.text_input("輸入 Cue號 或 關鍵字", placeholder="例如: 1001 或 萬國通路")
-            if st.button("搜尋 Ragic"):
-                if not st.session_state.ragic_key:
-                    st.error("請先設定 Ragic API Key")
-                else:
-                    found = search_ragic_records(st.session_state.ragic_url, st.session_state.ragic_key, search_kw)
-                    st.session_state['found_records'] = found
-                    if not found: st.warning("查無資料")
-            
-            if 'found_records' in st.session_state and st.session_state['found_records']:
-                st.markdown("---")
-                records = st.session_state['found_records']
-                
-                # 建立搜尋結果選單的顯示格式
-                def format_search_result(idx):
-                    rec = records[idx]
-                    
-                    # 取得各欄位資料，若無則顯示空白 (使用 RAGIC_MAP 統一管理)
-                    c_name = rec.get(RAGIC_MAP['client'], '')
-                    p_name = rec.get(RAGIC_MAP['product'], '')
-                    s_date = rec.get(RAGIC_MAP['date_start'], '')
-                    sales = rec.get(RAGIC_MAP['sales'], '')
-                    
-                    # 抓取真實 Cue 號 (如果 RAGIC_FIELD_SERIAL 沒填對，就只會顯示空)
-                    real_cue = rec.get(RAGIC_FIELD_SERIAL, '') 
-                    
-                    # 日期簡化
-                    date_str = s_date.split(' ')[0] if s_date else "無日期"
-                    
-                    return f"📅 {date_str} | 🏢 {c_name} - 📦 {p_name} ({sales}) | 🔢 {real_cue}"
-
-                selected_idx = st.selectbox(
-                    "選擇一筆資料", 
-                    range(len(records)), 
-                    format_func=format_search_result
-                )
-                
-                # 顯示選中項目的詳細預覽卡片
-                sel_rec = records[selected_idx]
-                with st.container():
-                    st.markdown(f"**詳細預覽 #{sel_rec.get('_ragicId')}**")
-                    st.caption(f"Cue號: {sel_rec.get(RAGIC_FIELD_SERIAL, '未設定')}")
-                    col_p1, col_p2 = st.columns(2)
-                    col_p1.metric("預算", f"${_ragic_number(sel_rec.get(RAGIC_MAP['budget_raw'])):,.0f}")
-                    col_p2.metric("製作費", f"${_ragic_number(sel_rec.get(RAGIC_MAP['prod_cost'])):,.0f}")
-                    st.text(f"走期: {sel_rec.get(RAGIC_MAP['date_start'],'')} ~ {sel_rec.get(RAGIC_MAP['date_end'],'')}")
-                
-                if st.button("📋 載入此專案設定"):
-                    success, msg = restore_state_from_ragic(sel_rec)
-                    if success:
-                        st.success(msg)
-                        time.sleep(1)
+                    st.success("✅ 目前狀態：主管模式")
+                    if st.button("登出"):
+                        st.session_state.is_supervisor = False
                         st.rerun()
+                if st.session_state.is_supervisor:
+                    st.markdown("#### 🔐 下載權限設定")
+                    excel_allowed = st.checkbox(
+                        "允許一般業務下載 Excel",
+                        key="allow_sales_excel_download_ui",
+                    )
+                    pdf_allowed = st.checkbox(
+                        "允許一般業務下載 PDF",
+                        key="allow_sales_pdf_download_ui",
+                    )
+                    # 真正生效的設定值
+                    st.session_state["allow_sales_excel_download"] = bool(excel_allowed)
+                    st.session_state["allow_sales_pdf_download"] = bool(pdf_allowed)
+                else:
+                    # 非主管也渲染同一組 checkbox（唯讀），避免 widget state 在登出後被清掉而回到預設 True
+                    st.markdown("#### 🔐 下載權限設定")
+                    st.session_state["allow_sales_excel_download_ui"] = bool(st.session_state.get("allow_sales_excel_download", True))
+                    st.session_state["allow_sales_pdf_download_ui"] = bool(st.session_state.get("allow_sales_pdf_download", True))
+                    st.checkbox(
+                        "允許一般業務下載 Excel",
+                        key="allow_sales_excel_download_ui",
+                        disabled=True,
+                    )
+                    st.checkbox(
+                        "允許一般業務下載 PDF",
+                        key="allow_sales_pdf_download_ui",
+                        disabled=True,
+                    )
+                # 覆寫欄位：預設空白，輸入數字後才啟用覆寫
+                st.caption("🔒 專案優惠價覆寫")
+                _ov_raw = st.text_input("最終成交價", value=st.session_state.get("supervisor_override_price", ""), key="supervisor_override_price", label_visibility="collapsed", placeholder="留空則以總預算計", disabled=not st.session_state.is_supervisor)
+                if st.session_state.is_supervisor:
+                    _ov_stripped = (_ov_raw or "").strip().replace(",", "")
+                    if _ov_stripped:
+                        try:
+                            _ov_num = float(_ov_stripped)
+                            if _ov_num >= 0:
+                                st.session_state._supervisor_final_budget = _ov_num
+                                st.caption(f"⚠️ 以 ${_ov_num:,.0f} 結算")
+                            else:
+                                st.session_state.pop("_supervisor_final_budget", None)
+                                st.caption("請輸入 ≥ 0 的數字")
+                        except ValueError:
+                            st.session_state.pop("_supervisor_final_budget", None)
+                            st.caption("請輸入有效數字")
                     else:
-                        st.error(msg)
-                
-                # 除錯區塊: 顯示所有欄位 ID
+                        st.session_state.pop("_supervisor_final_budget", None)
+            
                 st.markdown("---")
-                with st.expander("🛠️ 除錯模式：查看欄位 ID"):
-                    st.write("請對照下表找到 Cue號 對應的 Key，並修改程式碼中的 RAGIC_FIELD_SERIAL")
-                    st.json(sel_rec)
+                st.markdown("**☁️ Ragic 連線設定**")
             
-            st.markdown("---")
-            st.subheader("☁️ Ragic 連線設定")
+                if st.session_state.is_supervisor:
+                    st.session_state.ragic_url = st.text_input("Ragic 表單網址", value=st.session_state.ragic_url)
+                    st.session_state.ragic_key = st.text_input("Ragic API Key", value=st.session_state.ragic_key, type="password")
+                else:
+                    st.text_input("Ragic 表單網址", value=st.session_state.ragic_url, disabled=True)
             
-            if st.session_state.is_supervisor:
-                st.session_state.ragic_url = st.text_input("Ragic 表單網址", value=st.session_state.ragic_url)
-                st.session_state.ragic_key = st.text_input("Ragic API Key", value=st.session_state.ragic_key, type="password")
-            else:
-                st.text_input("Ragic 表單網址", value=st.session_state.ragic_url, disabled=True)
+                st.markdown("---")
+                if st.button("🧹 清除快取"):
+                    st.cache_data.clear()
+                    st.rerun()
+                st.caption(f"Streamlit {st.__version__}")
+            with st.expander("🔍 搜尋舊排程（舊版存檔）", expanded=bool(st.session_state.get("found_records"))):
+                # --- 新增功能: Ragic 搜尋與載入 (強化版 UI) ---
+                search_kw = st.text_input("輸入 Cue號 或 關鍵字", placeholder="例如: 1001 或 萬國通路")
+                if st.button("搜尋 Ragic"):
+                    if not st.session_state.ragic_key:
+                        st.error("請先設定 Ragic API Key")
+                    else:
+                        found = search_ragic_records(st.session_state.ragic_url, st.session_state.ragic_key, search_kw)
+                        st.session_state['found_records'] = found
+                        if not found: st.warning("查無資料")
             
-            st.markdown("---")
-            if st.button("🧹 清除快取"):
-                st.cache_data.clear()
-                st.rerun()
+                if 'found_records' in st.session_state and st.session_state['found_records']:
+                    st.markdown("---")
+                    records = st.session_state['found_records']
+                
+                    # 建立搜尋結果選單的顯示格式
+                    def format_search_result(idx):
+                        rec = records[idx]
+                    
+                        # 取得各欄位資料，若無則顯示空白 (使用 RAGIC_MAP 統一管理)
+                        c_name = rec.get(RAGIC_MAP['client'], '')
+                        p_name = rec.get(RAGIC_MAP['product'], '')
+                        s_date = rec.get(RAGIC_MAP['date_start'], '')
+                        sales = rec.get(RAGIC_MAP['sales'], '')
+                    
+                        # 抓取真實 Cue 號 (如果 RAGIC_FIELD_SERIAL 沒填對，就只會顯示空)
+                        real_cue = rec.get(RAGIC_FIELD_SERIAL, '') 
+                    
+                        # 日期簡化
+                        date_str = s_date.split(' ')[0] if s_date else "無日期"
+                    
+                        return f"📅 {date_str} | 🏢 {c_name} - 📦 {p_name} ({sales}) | 🔢 {real_cue}"
+
+                    selected_idx = st.selectbox(
+                        "選擇一筆資料", 
+                        range(len(records)), 
+                        format_func=format_search_result
+                    )
+                
+                    # 顯示選中項目的詳細預覽卡片
+                    sel_rec = records[selected_idx]
+                    with st.container():
+                        st.markdown(f"**詳細預覽 #{sel_rec.get('_ragicId')}**")
+                        st.caption(f"Cue號: {sel_rec.get(RAGIC_FIELD_SERIAL, '未設定')}")
+                        col_p1, col_p2 = st.columns(2)
+                        col_p1.metric("預算", f"${_ragic_number(sel_rec.get(RAGIC_MAP['budget_raw'])):,.0f}")
+                        col_p2.metric("製作費", f"${_ragic_number(sel_rec.get(RAGIC_MAP['prod_cost'])):,.0f}")
+                        st.text(f"走期: {sel_rec.get(RAGIC_MAP['date_start'],'')} ~ {sel_rec.get(RAGIC_MAP['date_end'],'')}")
+                
+                    if st.button("📋 載入此專案設定"):
+                        success, msg = restore_state_from_ragic(sel_rec)
+                        if success:
+                            st.success(msg)
+                            time.sleep(1)
+                            st.rerun()
+                        else:
+                            st.error(msg)
+                
+                    # 除錯區塊: 顯示所有欄位 ID
+                    st.markdown("---")
+                    with st.expander("🛠️ 除錯模式：查看欄位 ID"):
+                        st.write("請對照下表找到 Cue號 對應的 Key，並修改程式碼中的 RAGIC_FIELD_SERIAL")
+                        st.json(sel_rec)
 
         # --- Main Content 邏輯 (輸入與報表) ---
         t1, t2 = st.columns([5, 1], vertical_alignment="bottom")
@@ -1803,7 +1814,7 @@ def main():
                     _seg_display = "\n".join(get_remarks_text(_s, _b, _p)) if seg_live else (st.session_state.get(f"cue_seg_remarks_{i}", "") or "\n".join(get_remarks_text(_s, _b, _p)))
                     st.text_area("本波備註", value=_seg_display, height=180, key=f"cue_seg_remarks_{i}", label_visibility="collapsed", disabled=seg_live)
 
-        st.markdown("### 3. 媒體投放設定")
+        st.markdown("### 媒體投放設定")
         # 預設值是在前幾次執行（還沒畫這些元件時）放進 session 的，Streamlit 不會同步到畫面
         # → 畫面顯示沒勾、程式卻當有勾，一操作就整塊消失。畫元件前重新指定一次，強制同步到畫面。
         for _k in _GENERAL_MEDIA_WIDGET_KEYS:
@@ -2505,7 +2516,7 @@ def main():
             _render_benefit_panel(rows_core, active_days, final_budget_val - (_cpd.paid_total(rows) if cart_cfg else 0), start_date, end_date, grand_total, client_name, product_name)
 
             st.markdown("---")
-            st.subheader("📥 檔案下載區")
+            st.subheader("📄 CUE 表預覽")
 
             # 檔名比照簡易模式：MMDD 客戶 平台(秒數) N萬專案-業務
             _sales_nick = SALES_MAP.get(sales_person, sales_person) if sales_person else ""

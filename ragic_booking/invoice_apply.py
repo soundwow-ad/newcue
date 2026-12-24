@@ -255,6 +255,8 @@ def messages(res):
         name = f"{f['no'] or '#' + f['rid']}" + (f"（{f['label']}）" if f["label"] else "")
         out.append(("success", f"發票申請單 {name}｜訂檔 {f['order_no']}｜開立日 {f['date']}" + (f"｜{f['note']}" if f["note"] else "")))
         out += [("warning", f"{name}：{t}") for t in f.get("todo") or []]
+        if f.get("notify"):
+            out.append(("warning", f"{name} 之前已送簽，更新後簽核不會重來，請把這段貼給財務：「發票申請單 {f['no']} 已更改：{f['notify']}」"))
         if f["diff"] and not f.get("todo"):
             out.append(("warning", f"{name} 跟發票資訊不一致，請到 Ragic 核對：" + "；".join(f["diff"])))
         if f.get("opened"):

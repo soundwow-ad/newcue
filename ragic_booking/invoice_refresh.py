@@ -57,7 +57,7 @@ def refresh(snap, *, order_company="", remark_mark="", at="", reader=None, liste
             msgs.append(("info", f"發票申請單 {name} 在 Ragic 已刪除，已從這份 CUE 的紀錄移除。"))
             continue
         new = dict(f, no=str(rec.get("單號") or ""), sign=str(rec.get("簽核狀態") or ""),
-                   date=str(rec.get("發票開立日") or ""), opened=ic.opened(rec))
+                   date=str(rec.get("發票開立日") or ""), opened=ic.opened(rec), notify="")
         p = plans.get(f["key"])
         if p and p["wave"] in orders:      # 有人在 Ragic 改好了，不一致的提醒就要消失；改壞了也要看得到
             want = ia.payload(p, orders[p["wave"]], applicant="", remark=remark, tax=tax)

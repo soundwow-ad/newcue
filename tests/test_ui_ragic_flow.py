@@ -1151,3 +1151,29 @@ def test_service_sees_all_and_customer_gap_warning():
     at.session_state["cue_mode"] = "統計"
     at.run()
     assert not at.dataframe
+
+
+def test_舊畫面存檔不會蓋掉客服送出的訂檔():
+    at = _app("專案CUE", ragic_customer=dict(CUSTOMER), fp_client="客戶甲")
+    at.button(key="fp_save_btn").click().run()
+    _ok(at)
+    import cue_store as cs
+    from config import RAGIC_MAP
+    rec = _rec(at)
+    db = at.session_state["_fake_db"]
+    booked = dict(cs.parse_snapshot(db[rec["rid"]][RAGIC_MAP["details"]]), status=cs.BOOKED,
+                  booking={"cue_id": "1160101", "by": "值班客服", "orders": [{"wave": 1, "rid": "500"}]})
+    db[rec["rid"]][RAGIC_MAP["details"]] = cs.details_text(booked, "")      # 客服在另一台電腦送出
+    at.text_input(key="fp_client").input("客戶乙").run()
+    at.button(key="fp_save_btn").click().run()
+    assert any("值班客服" in e.value and "沒有存檔" in e.value for e in at.error)
+    now = cs.parse_snapshot(at.session_state["_fake_db"][rec["rid"]][RAGIC_MAP["details"]])
+    assert now["booking"]["orders"] == [{"wave": 1, "rid": "500"}]
+
+
+def test_客服登入先到CUE管理_只帶一次():
+    at = _app("簡易模式", _cust_ok=False, ragic_user={"email": "s@x.com", "name": "值班客服", "groups": ["客服"]})
+    assert at.session_state["cue_mode"] == "CUE 管理"
+    at.session_state["cue_mode"] = "簡易模式"
+    at.run()
+    assert at.session_state["cue_mode"] == "簡易模式"

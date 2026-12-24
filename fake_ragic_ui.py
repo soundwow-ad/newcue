@@ -27,6 +27,8 @@ def render_identity(user_key):
                               disabled=u.get("email") == x["email"]):
             st.session_state[user_key] = dict(x)
             st.session_state["is_supervisor"] = False   # 主管密碼模式不跟著身分走，免得業務身分看到全部
+            st.session_state["_new_cue_pending"] = True   # 換人＝換一台電腦：不沿用上一位正在做的 CUE
+            st.session_state.pop("cue_mode", None)
             st.rerun()
 
 

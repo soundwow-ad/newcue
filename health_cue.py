@@ -434,7 +434,7 @@ def render_health_cue(sales_map, pricing=None, formats=None):
     st.caption(f"依實收自動算：曝光次數 ＝ 384,000 × 實收 ÷ 該秒數 300面直客報價未稅（{seconds}秒 {pricing[seconds][1]:,.0f}）；"
                "自行填入：定價 ＝ 該秒數定價未稅 × 曝光次數 ÷ 384,000")
     st.markdown("---")
-    st.subheader("📥 檔案下載區")
+    st.subheader("📄 CUE 表預覽")
     is_carat = fmt == "凱絡"
     if is_carat:
         import health_carat as hk

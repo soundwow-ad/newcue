@@ -757,6 +757,10 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         show_invoice_msgs(msg_key + "_inv")
     if linked:
         _status_line(lsnap)
+    if booking:
+        import flow_steps
+        flow_steps.render(lsnap if linked and not dirty else dict(json_copy(snap), cue_apply=(lsnap or {}).get("cue_apply")), bool(linked) and not dirty,
+                          bool(((lsnap or {}).get("review") or {}).get("signback")))
 
     u = current_user()
     if not u:
@@ -791,6 +795,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         st.info(f"🎁 你正在修改 {owner.get('name', '')} 的 CUE，存檔會標記「營運加贈」。")
     live = write_enabled()
     saved_ok = bool(linked) and not dirty
+    save_slot = st.container()      # 存檔鈕放在下載上方（要等下面算完才知道能不能按）
     _render_downloads(files, key_prefix, saved_ok)
 
     booked_before = bool(final.get("booking"))
@@ -837,8 +842,8 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
         block = order_confirm(final, od, key_prefix, dirty=dirty or not linked,
                               version=f"v{pv}" if linked and not as_new else "這次存檔的新版本",
                               prev_sign=((prev or {}).get("review") or {}).get("signback", ""))
-    b1, b2 = st.columns(2)
-    do_save = b1.button("💾 存檔到 Ragic", key=f"{key_prefix}_btn", type="primary",
+    b2 = st.container()
+    do_save = save_slot.button("💾 存檔到 Ragic", key=f"{key_prefix}_btn", type="primary",
                         disabled=not live or bool(save_block))
     if not booking:
         b2.caption("此類 CUE 尚不支援從這裡送出訂檔，請先在 Ragic 手動建立訂檔。")
@@ -863,6 +868,12 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     files_d, up = _upload_dict(files, style)
     save_rid = None if as_new else linked["rid"]
     fail_msg = ""
+    if save_rid:
+        import save_guard
+        clash = save_guard.conflict(url, key, save_rid, lsnap)
+        if clash:
+            st.error(clash + "。")
+            return
     if do_book:
         res = _book(final, od, files_d, rid=save_rid)
         if not res.get("ok"):
@@ -1177,6 +1188,9 @@ def reg_owner_name(snap):
     return ((snap or {}).get("owner") or {}).get("name", "")
 
 
+STATUS_LABEL = {"已訂檔－有異動未送審": "已訂檔－有異動，還沒送出"}   # 顯示用；快照裡的值不變
+
+
 def _status_line(snap):
     import cue_registry as reg
     import cue_store as cs
@@ -1192,7 +1206,7 @@ def _status_line(snap):
     au = snap.get("audit") or {}
     if stt == cs.REJECTED and (au.get("reason") or rv.get("reason")):
         extra.append(f"退回原因：{au.get('reason') or rv['reason']}（{au.get('by') or rv.get('reviewed_by', '')}）")
-    msg = f"狀態：**{stt}**" + ("｜" + "｜".join(extra) if extra else "")
+    msg = f"狀態：**{STATUS_LABEL.get(stt, stt)}**" + ("｜" + "｜".join(extra) if extra else "")
     (st.error if stt == cs.REJECTED else st.info)(msg)
 
 
@@ -1201,7 +1215,11 @@ def _save_snapshot_only(linked, snap, legacy_details):
     import cue_store as cs
     from config import RAGIC_MAP
     from ragic_booking import cue2
+    import save_guard
     url, key = _ragic_conn()
+    clash = save_guard.conflict(url, key, linked["rid"], linked.get("snap"))
+    if clash:
+        return cue2.SaveResult(False, error=clash)
     res = cue2.save_record(url, key, {RAGIC_MAP["details"]: cs.details_text(snap, legacy_details)}, rid=linked["rid"])
     if res.ok:
         st.session_state[SS_RECORD] = dict(linked, snap=snap)
@@ -1367,7 +1385,7 @@ CUST_CHOICES = ["Ragic 既有客戶", "新客戶", "先做 CUE，客戶之後再
 # 開新的 CUE 時保留：登入身分、主管模式與其設定、代理商解鎖、目前製作模式與格式
 NEW_CUE_KEEP = {SS_USER, SS_PENDING, "is_supervisor", "agency_unlocked", "allow_sales_excel_download",
                 "allow_sales_pdf_download", "allow_sales_excel_download_ui", "allow_sales_pdf_download_ui",
-                "ragic_url", "ragic_key", "cue_mode", "temp_format_type", "agency_sub_mode"}
+                "ragic_url", "ragic_key", "cue_mode", "temp_format_type", "agency_sub_mode", "_landed"}
 
 
 def customer_ok():
@@ -1493,8 +1511,8 @@ def render_my_cues_sidebar():
     if not items:
         st.caption("沒有符合的存檔（只列出新版程式存的 CUE）。")
         return
-    idx = st.selectbox("存檔", range(len(items)), format_func=lambda i: _rec_label(*items[i]), key="mycue_pick")
-    r, s = items[idx]
+    by = {str(r["_ragicId"]): (r, s) for r, s in items}      # 記紀錄編號不記第幾筆：別人新存一份時，選的那份才不會跑掉
+    r, s = by[st.selectbox("存檔", list(by), format_func=lambda k: _rec_label(*by[k]), key="mycue_pick")]
     with st.expander("異動紀錄", expanded=False):
         for h in reversed(s.get("history", [])):
             st.caption(f"v{h['v']}｜{h['at']}｜{h['by']}：" + "；".join(h.get("changes", [])))
@@ -1749,7 +1767,8 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         snap["customer"] = cs.to_jsonable(picked)
     out = {"params": {}, "missing": [], "signback": None}
     import invoice_info as ii
-    title = "🧾 訂檔資料（送出即更新原訂檔）" if update else "🧾 訂檔資料（客戶回簽後再展開填；送出即建立訂檔＝成交）"
+    title = "🧾 訂檔資料（送出即更新原訂檔）" if update else ("🧾 訂檔資料（送出即建立訂檔＝成交）" if not bind_session else
+                                                         "🧾 訂檔資料（客戶回簽後再展開填；送出即建立訂檔＝成交）")
     if st.session_state.get("_cue_msg"):
         st.info(st.session_state.pop("_cue_msg"))
     # 出 CUE 階段預設收合（Danny 12-23）；CUE 管理直接送出時本來就是要填訂檔，才展開；剛申請完 CUE號 也保持展開
