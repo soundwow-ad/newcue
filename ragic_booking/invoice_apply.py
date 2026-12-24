@@ -42,6 +42,7 @@ class InvF:
     二次開立發票日 = "1015847"
     現折pct = "1015848"
     退佣 = "1015849"
+    是否換算除佣實收 = "1015851"
     CUE = "1015869"
     開立公司 = "1015872"
     開立發票資料 = "1015876"
@@ -50,12 +51,16 @@ class InvF:
 # 從訂檔讀回照送的欄位（訂檔欄名與發票單欄名相同）
 _FROM_ORDER = {"客戶": InvF.客戶, "產品名稱": InvF.產品名稱, "付款條件": InvF.付款條件, "收款日期": InvF.收款日期,
                "平台": InvF.平台, "業務(開發客戶)": InvF.業務開發客戶, "實收金額總計(未稅)": InvF.實收金額總計,
-               "除佣實收總計(未稅)": InvF.除佣實收總計, "現折%": InvF.現折pct, "退佣": InvF.退佣, "CUE": InvF.CUE}
+               "除佣實收總計(未稅)": InvF.除佣實收總計, "現折%": InvF.現折pct, "退佣": InvF.退佣, "CUE": InvF.CUE,
+               "是否將除佣實收換為退佣%+現折%數": InvF.是否換算除佣實收}
 # 建單後讀回比對的欄位
 _CHECK = {"訂檔單號": InvF.訂檔單號, "開立發票頭抬頭": InvF.開立發票頭抬頭, "開立發票統編": InvF.開立發票統編,
           "開立公司": InvF.開立公司, "發票開立日": InvF.發票開立日, "開立二次發票": InvF.開立二次發票,
           "二次開立發票日": InvF.二次開立發票日, "備註": InvF.備註, "實收金額總計(未稅)": InvF.實收金額總計,
           "現折%": InvF.現折pct, "退佣": InvF.退佣}
+# 從訂檔帶來的欄位：建單後也核對（有送才比），抓 Ragic 自己連動成別的值
+_CHECK_LINK = {n: _FROM_ORDER[n] for n in ("客戶", "產品名稱", "付款條件", "收款日期", "平台", "業務(開發客戶)",
+                                          "除佣實收總計(未稅)", "CUE")} | {"統一編號": InvF.統一編號}
 # 用來認出「上次其實建好了」的欄位
 _SAME = ("開立發票頭抬頭", "開立發票統編", "開立公司", "發票開立日", "二次開立發票日", "備註")
 
@@ -93,6 +98,8 @@ def _tuples(p):
 
 
 def _norm(v, num=False):
+    if isinstance(v, (list, tuple)):
+        v = "、".join(sorted(str(x) for x in v))
     s = str(v if v is not None else "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if num:
         try:
@@ -102,13 +109,13 @@ def _norm(v, num=False):
     return s
 
 
-_NUM = ("實收金額總計(未稅)", "現折%", "退佣")   # 只有這幾欄當數字比；統編、日期照原文比
+_NUM = ("實收金額總計(未稅)", "除佣實收總計(未稅)", "現折%", "退佣")   # 只有這幾欄當數字比；統編、日期照原文比
 
 
-def compare(p, rec):
+def compare(p, rec, linked=False):
     """送出的值 vs Ragic 讀回的值 → 不一致的欄位文字清單。"""
     out = []
-    for name, fid in _CHECK.items():
+    for name, fid in {**_CHECK, **({n: f for n, f in _CHECK_LINK.items() if p.get(f)} if linked else {})}.items():
         a, b = _norm(p.get(fid), name in _NUM), _norm(rec.get(name), name in _NUM)
         if a != b:
             out.append(f"{name}：送出「{a or '空白'}」，Ragic 是「{b or '空白'}」")
@@ -147,7 +154,7 @@ def _same(p, rec):
 def _result(form, rid, rec, p, note=""):
     return {"key": form["key"], "label": form["label"], "wave": form["wave"], "rid": str(rid),
             "no": str(rec.get("單號") or ""), "order_no": p.get(InvF.訂檔單號, ""), "date": p.get(InvF.發票開立日, ""),
-            "diff": compare(p, rec) if rec else ["讀不回申請單內容，請到 Ragic 確認"],
+            "diff": compare(p, rec, linked=True) if rec else ["讀不回申請單內容，請到 Ragic 確認"],
             "sign": str(rec.get("簽核狀態") or ""), "note": note}
 
 

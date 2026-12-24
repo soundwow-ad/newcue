@@ -297,11 +297,11 @@ def test_submit_full_order_reports_leaked_cue_apply(monkeypatch):
 def test_discount_rebate_default_zero_and_required():
     """訂檔表現折／退佣紅星必填；客戶主檔現折 481/500 空白 → 預設 0，畫面可改（小數，2%＝0.02）。"""
     snap = _snap(customer={"編號": "C1", "名稱": "甲", "主管": "李", "類別": "直客", "客服": ["陳"],
-                           "現折": "", "退佣": "0.15", "統編": "12345678", "付款條件": "播畢付款"})
+                           "現折": "", "退佣": "0.15", "統編": "12345675", "付款條件": "播畢付款"})
     o = oc.build_orders(snap, applicant="王", 發票開立日="2027/02/12", 收款日期="2027/02/28")[0]
     assert (o.現折pct, o.退佣) == ("0", "0.15")
     p = rf.order_payload_json(o)
-    assert p[rf.OrderF.現折pct] == "0" and p[rf.OrderF.統一編號] == "12345678" and p[rf.OrderF.付款條件] == "播畢付款"
+    assert p[rf.OrderF.現折pct] == "0" and p[rf.OrderF.統一編號] == "12345675" and p[rf.OrderF.付款條件] == "播畢付款"
     assert oc.build_orders(snap, 現折="2%", 退佣="20")[0].現折pct == "0.02"
     assert [oc.pct(x) for x in ("0.02", "2%", "2", "", "0", "10％")] == ["0.02", "0.02", "0.02", "", "0", "0.1"]
     o.現折pct = ""

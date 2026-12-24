@@ -12,7 +12,7 @@ def _snap(nets=(400000,), prod=0, disc="", **cust):
            "rows": [{"platform": "全家廣播", "region": "全省", "seconds": 20, "spots": 10, "net": n, "kind": "main", "schedule": []}]}
           for i, n in enumerate(nets)]
     return cs.make_snapshot("一般CUE", {"client": "甲", "product": "產品乙", "prod_cost": prod}, ws,
-                            customer=dict({"編號": "C1", "名稱": "甲公司", "統編": "12345678", "主管": "李", "類別": "直客",
+                            customer=dict({"編號": "C1", "名稱": "甲公司", "統編": "12345675", "主管": "李", "類別": "直客",
                                            "客服": ["陳"], "現折": disc}, **cust))
 
 
@@ -24,7 +24,7 @@ def test_扣現折後開():
     s = _snap(disc="0.02")
     i = _inp(s, disc=ii.NET_OF_DISC, dates=["2026-12-24"])
     assert ii.build_items(s, i)[0]["amount"] == 392000 and ii.order_disc(i) == "0.02"
-    assert ii.suggest(s, i) == "2026/12/24 開 392,000（未稅，已扣現折 2%）\n0101-0115 產品乙"
+    assert ii.suggest(s, i) == "2026/12/24 開 392,000（未稅，已扣現折 2%）"
     assert ii.missing(s, i) == []
 
 
@@ -79,9 +79,9 @@ def test_自訂多張檢查合計與抬頭():
     i = _inp(s, mode=ii.CUSTOM, count=2, dates=["2027-01-04", "2027-01-04"], amounts=[60000, 30000],
              titles=["", "乙公司"], taxes=["", "123"])
     miss = "；".join(ii.missing(s, i))
-    assert "合計 90,000 要等於應開總額 100,000" in miss and "統編要 8 碼" in miss
-    i.update(amounts=[60000, 40000], taxes=["", "87654321"])
-    assert ii.missing(s, i) == [] and "，抬頭 乙公司，統編 87654321" in ii.suggest(s, i)
+    assert "合計 90,000 要等於應開總額 100,000" in miss and "統編「123」不正確" in miss
+    i.update(amounts=[60000, 40000], taxes=["", "87654322"])
+    assert ii.missing(s, i) == [] and "，抬頭 乙公司，統編 87654322" in ii.suggest(s, i)
 
 
 def test_備註打什麼就是什麼():
@@ -91,7 +91,7 @@ def test_備註打什麼就是什麼():
     assert ii.pack(s, i)["remark"] == text                                   # 原文，不加標籤、不自動補字
     assert ii.missing(s, i) == []
     p = _snap()
-    assert ii.suggest(p, _inp(p)) == "0101-0115 產品乙"   # 一般案子欄位就夠
+    assert ii.suggest(p, _inp(p)) == "" and ii.quick_remarks(p, _inp(p))[0] == ("鉛筆備註", "請鉛筆備註:0101-0115 產品乙")   # 一般案子欄位就夠
 
 
 def test_舊存檔開啟不算異動_改了才算():
@@ -121,3 +121,17 @@ def test_開立公司對應():
     i = _inp(_snap())
     assert ii.company_full(i, "東吳") == "東吳廣告股份有限公司" and ii.company_full(i, "錄音室") == ii.COMPANIES[2]
     assert ii.company_full(dict(i, company=ii.COMPANIES[1]), "東吳") == ii.COMPANIES[1]
+
+
+def test_統編檢查():
+    assert all(ii.tax_ok(x) for x in ("無", "00000005", "12345675"))          # 第 7 碼是 7 有特例
+    assert not any(ii.tax_ok(x) for x in ("", None, "-", "_", "12345678", "00000000", "1234567", "80335062.", "１２３４５６７５"))
+    ok = dict(dates=["2027-01-20"], disc=ii.NO_DISC)
+    for bad in ("-", "80335062.", ""):
+        s = _snap()
+        s["customer"]["統編"] = bad
+        assert any("統編" in x for x in ii.missing(s, _inp(s, **ok))), bad     # 主檔代用值不能直接帶
+        assert ii.missing(s, _inp(s, **ok, tax="00000005")) == [] == ii.missing(s, _inp(s, **ok, tax="無"))
+    s = _snap()
+    assert any("統編也要填" in x for x in ii.missing(s, _inp(s, **ok, title="別家公司")))   # 只改抬頭會變成抬頭統編不同家
+    assert ii.missing(s, _inp(s, **ok)) == []

@@ -42,7 +42,7 @@ def test_核對清單內容與提醒():
     assert rows["CUE 版本"] == ("S1-001　v2", "") and rows["業務／送出人"][0].endswith("／客服甲")
     assert "10 檔" in rows["走期／平台"][0] and "400,000 元" in rows["走期／平台"][0]
     assert rows["現折"] == ("2%（扣現折後開）", "") and "主檔 10%" in rows["退佣"][1]
-    assert rows["發票 1/1"][0] == "2026/12/24 開 392,000（未稅）｜甲公司｜12345678｜東吳廣告股份有限公司"
+    assert rows["發票 1/1"][0] == "2026/12/24 開 392,000（未稅）｜甲公司｜12345675｜東吳廣告股份有限公司"
     dirty = oc2.rows(s, _od(s), version="v2", sender="x", sign="", dirty=True)
     assert "還沒存檔" in dirty[0][2]
 

@@ -37,7 +37,7 @@ def test_單張_欄位與讀回比對(fake, tmp_path):   # noqa: F811
     f, = _forms()
     assert not ap["error"] and ap["forms"][0]["diff"] == [] and ap["forms"][0]["no"] == f["單號"]
     assert f["開立公司"] == "東吳廣告股份有限公司" and f["開立發票頭抬頭"] == "測試食品股份有限公司"
-    assert (f["開立發票統編"], f["發票開立日"], f["備註"]) == ("00000001", "2027/02/01", "請鉛筆備註:甲\n第二行")   # 備註原文
+    assert (f["開立發票統編"], f["發票開立日"], f["備註"]) == ("00000005", "2027/02/01", "請鉛筆備註:甲\n第二行")   # 備註原文
     assert f["申請人"] == "測試客服" and f["實收金額總計(未稅)"] == "200000" and f["訂檔CUE表"].endswith("回簽.pdf")
     assert [k for k, _t in ia.messages(ap)] == ["success"]
 
@@ -135,3 +135,9 @@ def test_測試失敗關鍵字可試重送(fake, tmp_path):   # noqa: F811
     snap = _ready(tmp_path, remark="測試失敗")
     assert "故意失敗" in _go(snap, tmp_path)["error"]
     assert not _go(snap, tmp_path)["error"]
+
+
+def test_建單後連動欄位也核對():
+    p = {ia.InvF.客戶: "甲公司", ia.InvF.平台: ["新鮮視", "企頻"], ia.InvF.除佣實收總計: "100.50"}
+    rec = {"客戶": "乙公司", "平台": ["企頻", "新鮮視"], "除佣實收總計(未稅)": "100.5"}
+    assert [x.split("：")[0] for x in ia.compare(p, rec, linked=True)] == ["客戶"] and ia.compare(p, rec) == []

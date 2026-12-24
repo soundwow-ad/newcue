@@ -216,7 +216,7 @@ def test_bonus_agency_custom():
 # ---------------------------------------------------------------- 第 5 期：編號、先存再下載、送出即成交、營運加贈、管理、統計
 import re  # noqa: E402
 
-CUSTOMER = {"rid": "9", "編號": "C01399", "名稱": "客戶甲股份有限公司", "統編": "12345678", "產品": "產品乙",
+CUSTOMER = {"rid": "9", "編號": "C01399", "名稱": "客戶甲股份有限公司", "統編": "12345675", "產品": "產品乙",
             "類別": "直客", "業務": "王小明", "主管": "李主管", "客服": ["陳客服"], "付款條件": "月結30天",
             "現折": "5", "退佣": "0"}
 BOSS = {"email": "boss@x.com", "name": "營運主管 Boss", "groups": []}
@@ -765,7 +765,7 @@ def test_同客戶換廣告名稱與複製建新產品():
     """12-16：帶入客戶後可選同客戶其他廣告名稱、只用在這張 CUE 的新名稱，或複製客戶資料建新產品。"""
     import ragic_ui
     sib = dict(CUSTOMER, rid="10", 編號="C01400", 產品="產品丙")
-    other = dict(CUSTOMER, rid="11", 編號="C09999", 名稱="別家", 統編="87654321", 產品="別家產品")
+    other = dict(CUSTOMER, rid="11", 編號="C09999", 名稱="別家", 統編="87654322", 產品="別家產品")
     at = _app("簡易模式", _fake_customers=[CUSTOMER, sib, other], ragic_customer=CUSTOMER, simple_product="產品乙")
     _ok(at)
     pick = at.selectbox(key="cust_ad_pick")
@@ -782,7 +782,7 @@ def test_同客戶換廣告名稱與複製建新產品():
     _ok(at)
     assert at.session_state["simple_product"] == "春節檔" and at.session_state["ragic_customer"]["編號"] == "C01400"
     # 複製客戶建新產品：右邊新增客戶表單預填
-    at.session_state["_fake_cust_raw"] = {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345678", "客戶類別": "直客",
+    at.session_state["_fake_cust_raw"] = {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345675", "客戶類別": "直客",
                                          "承辦人": "林窗口", "專線/分機": "02-1234", "工商登記公示資料": "h@登記.pdf"}
     at.text_input(key="cust_ad_new").input("尾牙檔").run()
     at.button(key="cust_ad_copy").click().run()
@@ -943,7 +943,7 @@ def test_帶入客戶後切換CUE類型_客戶欄位跟著帶():
     at.run()
     _ok(at)
     vals = {t.label: t.value for t in at.text_input if t.label in ("客戶名稱", "統一編號", "產品名稱")}
-    assert vals == {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345678", "產品名稱": "產品乙"}
+    assert vals == {"客戶名稱": "客戶甲股份有限公司", "統一編號": "12345675", "產品名稱": "產品乙"}
     at.radio(key="nav_make").set_value("組合快排").run()
     at.run()
     _ok(at)
@@ -1119,9 +1119,9 @@ def test_invoice_saved_and_restored():
     assert inv["input"]["dates"] == ["2027-02-12"] and inv["remark"] == ""      # 沒打就是空白
     assert _rec(at)["snap"]["history"][-1]["changes"] == ["發票資訊修改"]
     at.text_area(key="inv_w_remark").input("拆50萬").run()
-    at.button(key="inv_w_remark_fill").click().run()                             # 建議文字接在後面、可再改
+    at.button(key="inv_w_remark_fill0").click().run()                            # 常用句接在後面、可再改
     v = at.text_area(key="inv_w_remark").value
-    assert v.startswith("拆50萬\n2027/02/12 開 ") and "【" not in v
+    assert v.startswith("拆50萬\n請鉛筆備註:") and "【" not in v
     at.date_input(key="inv_w_date0").set_value(date(2027, 3, 1)).run()          # 沒存就開回存檔 → 以存檔為準
     at.button(key="mycue_open").click().run()
     at.run()

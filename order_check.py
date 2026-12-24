@@ -22,7 +22,7 @@ def is_service(user, raw=""):
 # ---------------------------------------------------------------- 客戶主檔缺項
 def customer_gaps(cust):
     """帶入的客戶缺哪些會擋訂檔的主檔欄位。"""
-    need = (("主管", "主管"), ("類別", "客戶類別"), ("業務", "業務"), ("統編", "統一編號"))
+    need = (("主管", "主管"), ("類別", "客戶類別"), ("業務", "業務"))
     return [label for k, label in need if not (cust or {}).get(k)] if (cust or {}).get("編號") else []
 
 
@@ -31,6 +31,10 @@ def customer_warning(cust):
     if gaps:
         st.warning(f"⚠️ 客戶 {cust['編號']} 的 Ragic 主檔缺：{'、'.join(gaps)}。CUE 可以先做，"
                    "請先到 Ragic 客戶表補上再重新帶入，不然客戶回簽後會卡在申請 CUE號／送出訂檔。")
+    import invoice_info as ii
+    if (cust or {}).get("編號") and not ii.tax_ok(cust.get("統編")):      # 主檔約 16% 是「-」「_」等代用值
+        st.warning(f"⚠️ 客戶 {cust['編號']} 的 Ragic 主檔統編是「{cust.get('統編') or '空白'}」，不能開發票。"
+                   "請跟客戶要正確統編，填在「🧾 發票資訊」。")
 
 
 # ---------------------------------------------------------------- 核對清單

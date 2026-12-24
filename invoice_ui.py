@@ -149,9 +149,11 @@ def _form(snap, cur, key, modes):
                                     key=key("title", cur["title"])).strip()
         inp["tax"] = c.text_input("統編（跟客戶主檔不同才填）", placeholder=str(cust.get("統編") or ""),
                                   key=key("tax", cur["tax"])).strip()
-    text = ii.suggest(snap, inp)
     k = key("remark", cur["remark"])
     inp["remark"] = st.text_area("備註（打什麼，發票申請單的備註就是什麼）", height=110, key=k, placeholder="例：電子發票，請備註走期與個案名")
-    if text:
-        st.button("↳ 帶入建議文字", key=f"{k}_fill", on_click=_append, args=(k, text), help="加在備註最後面，可以再改：\n\n" + text.replace("\n", "\n\n"))
+    quick = ii.quick_remarks(snap, inp)
+    st.caption("常用備註：按一下加到備註最後面，可以再改")
+    for i, (col, (label, text)) in enumerate(zip(st.columns(4), quick)):
+        col.button(f"＋ {label}", key=f"{k}_fill{i}", on_click=_append, args=(k, text), width="stretch",
+                   help="加入：\n\n" + text.replace("\n", "\n\n"))
     return inp

@@ -55,6 +55,20 @@ def master_disc(snap):
     return rate_pct(last) or rate_pct((snap.get("customer") or {}).get("現折"))
 
 
+NO_TAX = "無"      # 國外客戶、個人二聯發票：Ragic 實務上統編填「無」
+
+
+def tax_ok(v):
+    """統編格式：8 碼數字＋財政部檢查碼；國外／個人填「無」。擋掉主檔的「-」「_」「12345678」等代用值。"""
+    v = str(v or "")
+    if v == NO_TAX:
+        return True
+    if not (len(v) == 8 and v.isascii() and v.isdigit()) or v == "00000000":
+        return False
+    s = sum(sum(divmod(int(c) * w, 10)) for c, w in zip(v, (1, 2, 1, 2, 1, 2, 4, 1)))
+    return s % 5 == 0 or (v[6] == "7" and (s + 1) % 5 == 0)
+
+
 def modes(snap):
     return [MERGED, BY_WAVE, CUSTOM] if len(snap.get("waves", [])) > 1 else [ONE, TWICE, CUSTOM]
 
@@ -174,7 +188,7 @@ def default_note(snap):
 
 
 def suggest(snap, inp):
-    """建議的備註文字（業務按鈕帶入後可改）。只有單子欄位看不出來的才寫金額，其餘只有走期＋個案名。"""
+    """應開金額文字（業務按「帶入應開金額」才加進備註）；單子欄位就看得出來的回空字串。"""
     items, lines, multi = build_items(snap, inp), [], False
     if inp["disc"] == NET_OF_DISC:
         how = f"已扣現折 {float(inp['rate'] or 0):g}%"
@@ -195,11 +209,20 @@ def suggest(snap, inp):
             lines.append((f"第{i}張 " if multi else "") + f"{slash(it['date'])} 開 {int(it['amount']):,}（{note}）".strip() + who)
         if inp["mode"] == MERGED:
             lines.append(f"{len(snap.get('waves', []))} 波合開一張")
-    return "\n".join(lines + [x for x in (default_note(snap),) if x])
+    return "\n".join(lines)
+
+
+def quick_remarks(snap, inp):
+    """備註常用句 [(按鈕, 文字)]：用詞照同事近 200 張申請單的寫法（鉛筆備註 82、電子發票 53、請備註 42）。"""
+    note = default_note(snap)
+    out = [("鉛筆備註", f"請鉛筆備註:{note}"), ("請備註", f"請備註:{note}")] if note else []
+    out.append(("電子發票", "請協助開立電子發票，謝謝"))
+    money = suggest(snap, inp)
+    return out + ([("應開金額", money)] if money else [])
 
 
 def needs_amount(snap, inp):
-    """應開金額跟訂檔實收不同（或要說明扣不扣現折）：供「帶入建議文字」用，不提醒、不擋送出。"""
+    """應開金額跟訂檔實收不同（或要說明扣不扣現折）：供「應開金額」按鈕用，不提醒、不擋送出。"""
     return inp["disc"] in (NET_OF_DISC, FULL) or inp["mode"] not in (ONE, BY_WAVE) or bool(prod_cost(snap))
 
 
@@ -207,7 +230,8 @@ def needs_amount(snap, inp):
 def missing(snap, inp):
     """送出訂檔前的缺項（出 CUE 階段可留空）。第一張／各波的開立日由訂檔必填檢查列出，這裡不重複。"""
     out = []
-    rate = rate_pct((snap.get("customer") or {}).get("現折"))
+    cust = snap.get("customer") or {}
+    rate = rate_pct(cust.get("現折"))
     if inp["disc"] not in DISC_CHOICES:
         out.append("現折開立方式（扣現折後開／開全額）")
     elif inp["disc"] == NO_DISC and rate:
@@ -225,8 +249,13 @@ def missing(snap, inp):
             out.append(f"{it['label']}金額")
         elif int(it["amount"]) <= 0 and inp["mode"] in (TWICE, CUSTOM) and it["kind"] != "製作費":
             out.append(f"{it['label']}金額要大於 0")
-        if it["tax"] and not (it["tax"].isdigit() and len(it["tax"]) == 8):
-            out.append(f"{it['label']}統編要 8 碼數字")
+        if it["tax"]:
+            if not tax_ok(it["tax"]):
+                out.append(f"{it['label']}統編「{it['tax']}」不正確（要 8 碼且通過檢查碼；國外或個人填「{NO_TAX}」）")
+        elif it["title"] and it["title"] != cust.get("名稱"):
+            out.append(f"{it['label']}統編（抬頭改成「{it['title']}」，統編也要填）")
+        elif cust.get("編號") and not tax_ok(cust.get("統編")):
+            out.append(f"{it['label']}統編（客戶主檔是「{cust.get('統編') or '空白'}」，不是正確統編，請自己填；國外或個人填「{NO_TAX}」）")
     if inp["mode"] == CUSTOM and all(it["amount"] is not None for it in items):
         total, want = sum(int(it["amount"]) for it in items), expected_total(snap, inp)
         if total != want:
