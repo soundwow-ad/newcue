@@ -1298,9 +1298,6 @@ def _invoice_preview(snap, orders, signback):
     gaps = ii.missing(snap, ii.input_of(snap))
     if gaps:
         st.warning("還缺：" + "、".join(x.removeprefix("發票資訊：") for x in gaps))
-    hint = ii.amount_hint(snap, ii.input_of(snap))
-    if hint and not gaps:
-        st.info("💡 " + hint)
     st.caption("要改請到「🧾 發票資訊」。" + ("送出訂檔後，系統會照這裡建立發票申請單（0 元的不建）。" if invoice_enabled()
                else "系統目前不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。"))
     st.html(ip.invoice_html(snap, orders, applicant=(current_user() or {}).get("name", ""),
@@ -1612,6 +1609,19 @@ def _material_inputs(key_prefix, update=False):
     return rows
 
 
+def _sign_box(snap, key_prefix, prev_review):
+    st.markdown("**⓪ 客戶回簽檔**（送出必附）")
+    no_cust = not (snap.get("customer") or {}).get("編號")
+    sign = st.file_uploader("客戶回簽檔（送出必附）", type=["pdf", "jpg", "jpeg", "png"], key=f"{key_prefix}_od_sign",
+                            disabled=no_cust, label_visibility="collapsed",
+                            help="客戶回簽後的 CUE（PDF 或照片）；已送出過可不重傳，沿用上次的檔案。")
+    if no_cust:
+        st.caption("⚠️ 請先在下方 ① 帶入 Ragic 客戶，才能上傳回簽檔。")
+    if (prev_review or {}).get("signback") and not sign:
+        st.caption(f"已附客戶回簽檔：{prev_review['signback']}")
+    return sign
+
+
 def _cue_box(snap, key_prefix, cue_saver, serial=""):
     """⓪ CUE號：先申請（或沿用已申請的）CUE號，再送出訂檔（spec docs/specs/訂檔流程_兩段式.md）。
     cue_saver(fn)：把 fn(快照副本) 改過的快照寫回 cue/2，回傳有 ok／error 的結果；None＝尚未存檔或有未存修改。"""
@@ -1697,7 +1707,7 @@ def _cue_save(cue_saver, fn, msg):
 
 def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_session=True, cue_saver=None, serial=""):
     """訂檔資料（宜歆 10/21：缺欄要能就地補、寫清楚去哪填；spec docs/specs/訂檔資料補齊.md）。
-    ① 客戶（搜尋帶入、客戶類別、客服）② 開票收款 ③ 播證／通知 ④ 子表格（收入、需求說明）＋回簽檔。
+    ⓪ CUE號＋回簽檔 ① 客戶（搜尋帶入、客戶類別、客服）② 開票收款 ③ 播證／通知 ④ 收入 ⑤ 素材及需求。
     在這裡帶入的客戶會寫進 snap["customer"]（呼叫端送出時用同一份 snap）。
     回傳 {"params", "missing", "signback"} 供「送出訂檔」使用；欄位預設帶上次送出的值。"""
     import cue_store as cs
@@ -1717,7 +1727,13 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
     # 出 CUE 階段預設收合（Danny 12-23）；CUE 管理直接送出時本來就是要填訂檔，才展開；剛申請完 CUE號 也保持展開
     with st.expander(title, expanded=not bind_session or bool(st.session_state.get("_od_open"))):
         u = current_user() or {}
-        _cue_box(snap, key_prefix, cue_saver, serial=serial)
+        # CUE號、回簽檔是送出的兩個必要條件，並排放最上面（Danny 12-24）。
+        # 先畫上傳欄：申請 CUE號 會中途 rerun，上傳欄若還沒畫到，已選的檔會被清掉。
+        c_cue, c_sign = st.columns(2, gap="large")
+        with c_sign:
+            sign = _sign_box(snap, key_prefix, prev_review)
+        with c_cue:
+            _cue_box(snap, key_prefix, cue_saver, serial=serial)
         st.caption("🔄 自動取自 CUE（不用填）：平台、CUE表秒數、CUE表總檔數、執行起迄、產品名稱、波段數、"
                    "收入子表（每平台＋秒數一列：檔數、實收未稅、業績年月、製作費）；通知部門／個人依平台。")
         ccat, cserv = _order_customer(snap, key_prefix, last, bind_session)
@@ -1802,13 +1818,6 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         cw_def = list(last.get("文案") or ["無"])
         cw = m2.multiselect("文案人員", list(dict.fromkeys(["無"] + cw_def)), default=cw_def, key=f"{key_prefix}_od_cw",
                             accept_new_options=True, help="有請文案寫稿就選／輸入文案人員，沒有就是「無」。")
-        sign = st.file_uploader("客戶回簽檔（送出必附）", type=["pdf", "jpg", "jpeg", "png"], key=f"{key_prefix}_od_sign",
-                                disabled=not (snap.get("customer") or {}).get("編號"),
-                                help="客戶回簽後的 CUE（PDF 或照片）；已送出過可不重傳，沿用上次的檔案。")
-        if not (snap.get("customer") or {}).get("編號"):
-            st.caption("⚠️ 請先在 ① 帶入 Ragic 客戶，才能上傳回簽檔。")
-        if (prev_review or {}).get("signback") and not sign:
-            st.caption(f"已附客戶回簽檔：{prev_review['signback']}")
         later = [m["廣告篇名"] for m in materials if m.get("後補")]
         if later and need.strip():
             need = f"{need.strip()}（素材後補：{'、'.join(later)}）"

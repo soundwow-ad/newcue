@@ -199,17 +199,8 @@ def suggest(snap, inp):
 
 
 def needs_amount(snap, inp):
-    """應開金額跟訂檔實收不同（或要說明扣不扣現折）：發票申請單沒有應開金額欄，只能寫在備註。"""
+    """應開金額跟訂檔實收不同（或要說明扣不扣現折）：供「帶入建議文字」用，不提醒、不擋送出。"""
     return inp["disc"] in (NET_OF_DISC, FULL) or inp["mode"] not in (ONE, BY_WAVE) or bool(prod_cost(snap))
-
-
-def amount_hint(snap, inp):
-    """備註沒寫到應開金額時的提醒（不擋送出）；不需要提醒回空字串。"""
-    if not needs_amount(snap, inp):
-        return ""
-    text = str(inp["remark"]).replace(",", "").replace("，", "")
-    lack = [f"{int(it['amount']):,}" for it in build_items(snap, inp) if it["amount"] and str(int(it["amount"])) not in text]
-    return ("Ragic 發票申請單沒有「應開金額」欄，財務在欄位只看得到訂檔實收。備註還沒寫到：" + "、".join(lack)) if lack else ""
 
 
 # ---------------------------------------------------------------- 檢查

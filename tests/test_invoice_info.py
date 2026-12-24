@@ -89,11 +89,9 @@ def test_備註打什麼就是什麼():
     text = "拆50萬\n  電子發票 "
     i = _inp(s, disc=ii.NET_OF_DISC, dates=["2027-01-20"], remark=text)
     assert ii.pack(s, i)["remark"] == text                                   # 原文，不加標籤、不自動補字
-    assert "392,000" in ii.amount_hint(s, i)                                 # 只提醒，不列缺項
     assert ii.missing(s, i) == []
-    assert ii.amount_hint(s, dict(i, remark="開392000")) == "" == ii.amount_hint(s, dict(i, remark="開 392,000"))
     p = _snap()
-    assert ii.amount_hint(p, _inp(p)) == "" and ii.suggest(p, _inp(p)) == "0101-0115 產品乙"   # 一般案子欄位就夠
+    assert ii.suggest(p, _inp(p)) == "0101-0115 產品乙"   # 一般案子欄位就夠
 
 
 def test_舊存檔開啟不算異動_改了才算():

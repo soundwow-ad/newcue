@@ -61,9 +61,6 @@ def render(snap, *, base=None, prefix="inv", expander=True):
         early = [it for it in items if it["date"] and it["date"] < date.today().isoformat()]
         if early:
             st.warning("開立日已經過了：" + "、".join(ii.slash(it["date"]) for it in early) + "，請確認日期或直接聯絡財務。")
-        hint = ii.amount_hint(snap, inp)
-        if hint and not gaps:
-            st.info("💡 " + hint)
     ss[data_key] = inp
     snap["invoice"] = ii.pack(snap, inp)
     return snap["invoice"]

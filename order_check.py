@@ -87,7 +87,7 @@ def rows(snap, od, *, version, sender, sign, dirty=False):
         amt = "未填" if it["amount"] is None else f"{int(it['amount']):,}"
         out.append((f"發票 {i}/{len(items)}", f"{ii.slash(it['date']) or '未填'} 開 {amt}（未稅）"
                     f"{'｜' + it['label'] if it['label'] else ''}｜{it['title']}｜{it['tax']}｜{it['company']}", ""))
-    out.append(("發票備註", inp["remark"].strip() or "（空白）", ii.amount_hint(snap, inp)))
+    out.append(("發票備註", inp["remark"].strip() or "（空白）", ""))
     return out
 
 
