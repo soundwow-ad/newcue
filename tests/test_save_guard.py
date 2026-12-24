@@ -41,6 +41,7 @@ def test_unreadable_blocks(monkeypatch):
 def test_steps_unsaved_vs_saved():
     s = _snap()
     assert fs.states(s, False)[2] is False and fs.states(s, True)[2] is True
+    assert fs.states(s, True)[1] is False                    # 開立日沒填不能打勾
     assert fs.states(dict(s, status=cs.BOOKED), True)[4] is True
 
 

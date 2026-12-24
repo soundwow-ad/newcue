@@ -326,7 +326,6 @@ def render_health_cue(sales_map, pricing=None, formats=None):
 
     c1, c2, c3 = st.columns(3)
     client = c1.text_input("客戶名稱", key="hc_client")
-    tax = c1.text_input("統一編號", key="hc_tax")
     advertiser = c2.text_input("廣告主（空白＝同客戶名稱）", key="hc_advertiser")
     ad_name = c2.text_input("廣告名稱（選填）", key="hc_ad_name")
     secs = sorted(pricing)
@@ -334,6 +333,8 @@ def render_health_cue(sales_map, pricing=None, formats=None):
     if sales_options and "hc_sales" not in ss:
         ss["hc_sales"] = sales_options[ragic_ui.default_sales_index(sales_options) or 0]   # 預設登入者
     sales = c3.selectbox("業務名稱", sales_options, key="hc_sales") if sales_options else ""
+    import invoice_ui
+    tax = invoice_ui.beside("統一編號", key="hc_tax")
 
     def row_inputs(k, title):
         """一列的輸入；k＝各欄 session key。回傳 (row dict, 錯誤／提示訊息或 None)。"""

@@ -293,7 +293,9 @@ def render_simple_cue(store_counts_num=None, pricing_db=None, sec_factors=None,
         st.warning("距上檔不足 7 天，回簽／素材時程可能來不及。")
 
     # 甲乙方／付款／其他（收合）
+    import invoice_ui
     import ragic_ui
+    invoice_ui.quick()
     # 10/14 實測：同事找不到改客戶名稱／選業務的地方 → 標題寫出內含欄位（標題固定，避免打字時收合）
     with st.expander("客戶名稱／業務／產品／付款／甲乙方（點開修改）"):
         st.caption("甲方＝客戶、乙方＝我方（供應商）。回簽截止日、請款月份、付款兌現日期存檔前必填（會寫入 Ragic）。")

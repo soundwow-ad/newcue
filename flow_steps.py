@@ -12,7 +12,8 @@ def states(snap, saved, has_sign=False):
     import cue_store as cs
     import invoice_info as ii
     from ragic_booking import order_from_cue as oc
-    return [True, not ii.missing(snap, ii.input_of(snap)), bool(saved),
+    inp = ii.input_of(snap)
+    return [True, not ii.missing(snap, inp) and all(ii.order_dates(snap, inp)), bool(saved),
             bool(oc.current_cue(snap).get("cue_id")) and bool(has_sign), cs.status_of(snap) == cs.BOOKED]
 
 

@@ -756,7 +756,8 @@ def _render_annual_quarter_cue(store_counts_num, pricing_db, sec_factors, region
     for _k, _v in (("aq_client", def_client), ("aq_tax", def_tax), ("aq_product", def_prod)):
         st.session_state.setdefault(_k, _v)
     client_name = st.text_input("客戶名稱", key="aq_client")
-    client_tax_id = st.text_input("統一編號", key="aq_tax")
+    import invoice_ui
+    client_tax_id = invoice_ui.beside("統一編號", key="aq_tax")
     product_name = st.text_input("產品名稱", key="aq_product")
     if sales_options and "aq_sales" not in st.session_state:
         st.session_state["aq_sales"] = sales_options[ragic_ui.default_sales_index(sales_options) or 0]   # 預設登入者
@@ -1153,7 +1154,6 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
         st.session_state.setdefault("fp_tax", st.session_state.get("temp_tax_id", ""))
         st.session_state.setdefault("fp_product", st.session_state.get("temp_product_name", ""))
         client_name = st.text_input("客戶名稱", key="fp_client")
-        client_tax_id = st.text_input("統一編號", key="fp_tax")
     with c2:
         product_name = st.text_input("產品名稱", key="fp_product")
     with c3:
@@ -1163,6 +1163,8 @@ def _render_fixed_project_cue(project_name, format_type, store_counts_num, sales
         if sales_options and "fp_sales" not in st.session_state:
             st.session_state["fp_sales"] = sales_options[ragic_ui.default_sales_index(sales_options) or 0]   # 預設登入者
         sales_person = st.selectbox("業務名稱", options=sales_options, key="fp_sales") if sales_options else ""
+    import invoice_ui
+    client_tax_id = invoice_ui.beside("統一編號", key="fp_tax")
 
     _def_sign = date.today() + timedelta(days=3)
     with st.expander("📝 備註欄位設定", expanded=False):
@@ -1661,7 +1663,6 @@ def main():
         
         with c1: 
             client_name = st.text_input("客戶名稱", def_client)
-            client_tax_id = st.text_input("統一編號", def_tax)
         with c2: product_name = st.text_input("產品名稱", def_prod)
         with c3:
             total_budget_input = st.number_input("總預算 (未稅 Net)", value=def_budget, step=10000.0)
@@ -1670,6 +1671,8 @@ def main():
         
         with c5_sales: 
             sales_person = st.selectbox("業務名稱", options=sales_options, index=def_sales_idx)
+        import invoice_ui
+        client_tax_id = invoice_ui.beside("統一編號", def_tax)
 
         final_budget_val = total_budget_input
         if st.session_state.is_supervisor:

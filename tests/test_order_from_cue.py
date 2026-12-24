@@ -198,9 +198,9 @@ def test_missing_says_where_to_fill():
     snap["header"]["client"] = snap["header"]["product"] = ""
     m = oc.missing(snap, oc.build_orders(snap))
     items = m["CUE號申請"] + m["訂檔"]
-    assert "客戶編號（① 客戶：搜尋帶入）" in items
-    assert "客戶類別（請到 Ragic 客戶主檔補，訂檔會連動帶入）" in items and "電台播證開立名稱（③ 播證）" in items
-    assert "收款日期（② 開票收款）" in items and "客服（① 客戶）" in items
+    assert "客戶編號（訂檔區搜尋帶入）" in items
+    assert "客戶類別（請到 Ragic 客戶主檔補，訂檔會連動帶入）" in items and "電台播證開立名稱（訂檔區）" in items
+    assert "收款日期（訂檔區）" in items and "客服（訂檔區）" in items
 
 
 def test_payment_date_defaults_from_cue_per_wave():
@@ -216,7 +216,7 @@ def test_payment_date_defaults_from_cue_per_wave():
 def test_partial_wave_missing_marks_wave():
     snap = _snap()
     snap["waves"][0]["payment_date"] = {"__date__": "2027-02-28"}
-    assert oc.missing(_cued(snap), oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12"))["訂檔"] == ["第2波 收款日期（② 開票收款）"]
+    assert oc.missing(_cued(snap), oc.build_orders(snap, applicant="王小明", 發票開立日="2027/02/12"))["訂檔"] == ["第2波 收款日期（訂檔區）"]
 
 
 def test_overrides_category_service_and_cert_name():
@@ -489,7 +489,7 @@ def test_orders_take_customer_fields_from_cue_apply():
 
 def test_missing_requires_cue_and_same_customer():
     snap = _snap()
-    assert oc.missing(snap, oc.build_orders(snap))["訂檔"][0].startswith("CUE號（在 ⓪")
+    assert oc.missing(snap, oc.build_orders(snap))["訂檔"][0].startswith("CUE號（先申請")
     other = dict(snap, cue_apply={"cue_id": "1151109", "客戶編號": "C99999"})
     assert "C99999" in oc.missing(other, oc.build_orders(other))["訂檔"][0]
 

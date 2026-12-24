@@ -120,9 +120,9 @@ def income_rows(wave, *, category="商品", company="", prod_cost=0):
 # 送出前缺欄 → 在訂檔資料區的哪一段填（宜歆 10/21：只寫缺什麼，找不到去哪填）
 # 客戶類別／付款條件／產業別／統編／業務／主管＝Ragic 依客戶編號連動（10-21 比對 300 筆：與主檔 95～100% 相同），
 # 不在訂檔區改；主檔空白要去客戶表補（連動會帶主檔值）
-WHERE = {"客戶編號": "① 客戶：搜尋帶入", "客戶類別": "請到 Ragic 客戶主檔補，訂檔會連動帶入", "客服": "① 客戶",
-         "公司": "② 開票收款", "收款日期": "② 開票收款", "發票開立日業務": "🧾 發票資訊", "現折pct": "② 開票收款", "退佣": "② 開票收款",
-         "電台播證開立名稱": "③ 播證",
+WHERE = {"客戶編號": "訂檔區搜尋帶入", "客戶類別": "請到 Ragic 客戶主檔補，訂檔會連動帶入", "客服": "訂檔區",
+         "公司": "訂檔區", "收款日期": "訂檔區", "發票開立日業務": "發票欄位", "現折pct": "發票欄位", "退佣": "✏️ 修改自動帶入的資料",
+         "電台播證開立名稱": "訂檔區",
          "訂檔人": "請重新登入", "平台": "CUE 內容", "CUE表秒數": "CUE 內容", "CUE表總檔數": "CUE 內容",
          "執行開始日期": "CUE 內容", "執行結束日期": "CUE 內容"}
 
@@ -298,7 +298,7 @@ def cue_mismatch(snap):
     mine = (snap.get("customer") or {}).get("編號", "")
     if ca.get("客戶編號") and mine and ca["客戶編號"] != mine:
         return (f"CUE號 {ca['cue_id']} 是客戶 {ca['客戶編號']} 的，現在帶入的是 {mine}："
-                "改回原客戶，或在 ⓪ 放棄這個 CUE號 重新申請")
+                "改回原客戶，或放棄這個 CUE號 重新申請")
     return ""
 
 
@@ -329,7 +329,7 @@ def missing(snap, orders):
         if not d.客服:
             by_name.setdefault("客服", []).append(wi)
     if not current_cue(snap).get("cue_id"):
-        out["訂檔"].insert(0, "CUE號（在 ⓪ 先申請，或輸入已申請的 CUE號）")
+        out["訂檔"].insert(0, "CUE號（先申請，或輸入已申請的 CUE號）")
     elif cue_mismatch(snap):
         out["訂檔"].insert(0, cue_mismatch(snap))
     for name, waves in by_name.items():

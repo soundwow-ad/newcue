@@ -257,6 +257,8 @@ def render_agency_cue(sales_map=None):
     days = (end_date - start_date).days + 1
     st.caption(f"走期共 **{days}** 天")
 
+    import invoice_ui
+    invoice_ui.quick()
     total_budget = st.number_input("總預算（未稅 Net）", min_value=0, value=int(st.session_state.get("ag_budget", 250000)),
                                    step=10000, key="ag_budget")
 

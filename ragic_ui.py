@@ -806,7 +806,8 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
             fn(new)
             return _save_snapshot_only(linked, new, legacy_details)
     od = render_order_preview(final, key_prefix, prev_review=(prev or {}).get("review"),
-                              update=booked_before, cue_saver=saver, serial=str((linked or {}).get("serial") or ""))         if booking else {"params": {}, "missing": [], "signback": None}
+                              update=booked_before, cue_saver=saver, serial=str((linked or {}).get("serial") or "")) if booking and can_book() \
+        else _auto_order(final) if booking else {"params": {}, "missing": [], "signback": None}
     if not live:
         st.info("目前為**乾跑模式**：只預覽、不會寫入 Ragic。")
     with st.expander("👀 預覽將寫入 Ragic 的內容（仿 Ragic 畫面）", expanded=False):
@@ -825,7 +826,7 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
                 _ragic_preview(od["orders"], od.get("signback") or ((prev or {}).get("review") or {}).get("signback"),
                                od.get("materials"), link={"產業別": (final.get("customer") or {}).get("產業別", "")})
             else:
-                st.caption("尚無訂檔內容（請先在上方「🧾 訂檔資料」帶入客戶）。")
+                st.caption("尚無訂檔內容（請先帶入客戶）。")
         with t_inv:
             _invoice_preview(final, od.get("orders"), od.get("signback") or ((prev or {}).get("review") or {}).get("signback"))
 
@@ -848,11 +849,13 @@ def render_save_panel(snap, *, files=None, legacy_details="", extra_fields=None,
     if not booking:
         b2.caption("此類 CUE 尚不支援從這裡送出訂檔，請先在 Ragic 手動建立訂檔。")
         block = ["不支援送出訂檔"]
-    do_book = booking and b2.button("📨 存檔並" + ("送出更新訂檔" if booked_before else "送出訂檔（成交）"),
+    if booking and not can_book():
+        b2.info("📨 客戶回簽後，由客服到「📁 CUE 管理」送出訂檔與發票申請。")
+    do_book = booking and can_book() and b2.button("📨 存檔並" + ("送出更新訂檔" if booked_before else "送出訂檔（成交）"),
                         key=f"{key_prefix}_submit", disabled=bool(block),
                         help=("尚缺：" + "、".join(block)) if block else
-                        "以 ⓪ 的 CUE號 建立各波訂檔（已訂檔則更新原訂檔），算成交。")
-    if block and booking:   # 宜歆 10/27 #13：按鈕變灰只在滑鼠提示寫原因，看不到 → 直接列出
+                        "以上面的 CUE號 建立各波訂檔（已訂檔則更新原訂檔），算成交。")
+    if block and booking and can_book():   # 宜歆 10/27 #13：按鈕變灰只在滑鼠提示寫原因，看不到 → 直接列出
         b2.caption("⚠️ 還不能送出，尚缺：" + "、".join(block))
     if linked and is_reviewer() and (lsnap.get("gift") or {}).get("status") == "待核准" and not dirty:
         with st.expander("🎁 主管核准：加贈回饋申請", expanded=True):
@@ -952,7 +955,7 @@ def _book(snap, od, files_d, rid=None, signback_bytes=None, serial=""):
 
     p = od["params"]
     if not oc.current_cue(snap).get("cue_id"):
-        return {"ok": False, "error": "尚未申請 CUE號（請先在 ⓪ 申請，或輸入已申請的 CUE號）"}
+        return {"ok": False, "error": "尚未申請 CUE號（請先申請，或輸入已申請的 CUE號）"}
     orders = _orders(snap, p, (current_user() or {}).get("name", "") or reg_owner_name(snap))
     url, key = _ragic_conn()
     with st.spinner("申請 CUE號、建立／更新訂檔中…"), tempfile.TemporaryDirectory() as td:
@@ -1249,6 +1252,18 @@ def render_gift_review_box(snap, save, key_prefix):
     return True
 
 
+def _auto_order(snap):
+    """不能送訂檔的人（業務）：不顯示訂檔欄位，只用自動帶入的值組出訂檔供預覽。"""
+    import invoice_info as ii
+    from ragic_booking import order_from_cue as oc
+    cust, inv = snap.get("customer") or {}, ii.input_of(snap)
+    p = {"公司": oc.default_company(snap), "類別": oc.default_category(snap), "發票開立日": ii.order_dates(snap, inv),
+         "客戶類別": cust.get("類別") or "", "客服": list(cust.get("客服") or []), "現折": ii.order_disc(inv),
+         "退佣": oc.pct(cust.get("退佣")) or "0"}
+    return {"params": p, "missing": [], "signback": None, "materials": [],
+            "orders": _orders(snap, p, (current_user() or {}).get("name", ""))}
+
+
 def _order_lines(orders):
     def n(v):
         try:
@@ -1344,7 +1359,7 @@ def _invoice_preview(snap, orders, signback):
     gaps = ii.missing(snap, ii.input_of(snap))
     if gaps:
         st.warning("還缺：" + "、".join(x.removeprefix("發票資訊：") for x in gaps))
-    st.caption("要改請到「🧾 發票資訊」。" + ("送出訂檔後，系統會照這裡建立發票申請單（0 元的不建）。" if invoice_enabled()
+    st.caption("要改請到上方的發票欄位。" + ("送出訂檔後，系統會照這裡建立發票申請單（0 元的不建）。" if invoice_enabled()
                else "系統目前不會建立發票申請單，請照舊在 Ragic 申請，可對照這裡填。"))
     st.html(ip.invoice_html(snap, orders, applicant=(current_user() or {}).get("name", ""),
                             sign=getattr(signback, "name", signback) or ""))
@@ -1595,15 +1610,16 @@ def _orders(snap, p, applicant):
                            cue_apply=oc.current_cue(snap), **_order_extra(p))
 
 
-def _order_customer(snap, key_prefix, last, bind_session):
-    """① 客戶：沒帶客戶時就地搜尋；連動欄（客戶類別、付款條件…）只顯示；客服每張訂檔可調。回傳 (客戶類別, 客服)。"""
+def _order_customer(snap, key_prefix, last, bind_session, more):
+    """客戶：沒帶客戶時就地搜尋；連動欄（客戶類別、付款條件…）只顯示。客服主檔有就自動帶（放 more 收合區），沒有才要填。
+    回傳 (客戶類別, 客服)。"""
     cust = snap.get("customer") or {}
-    st.markdown("**① 客戶**")
     if cust.get("編號"):
-        st.caption(f"✅ {cust['編號']} {cust.get('名稱', '')}｜業務 {cust.get('業務') or '—'}｜主管 {cust.get('主管') or '—'}")
+        more.caption(f"✅ {cust['編號']} {cust.get('名稱', '')}｜業務 {cust.get('業務') or '—'}｜主管 {cust.get('主管') or '—'}")
     else:
         st.caption("⚠️ 還沒帶入 Ragic 客戶，直接在這裡搜尋（等同頁面最上方「🔎 從 Ragic 帶入客戶」）。")
-        q = st.text_input("輸入統一編號、客戶名稱或客戶編號", key=f"{key_prefix}_od_cust_q")
+        q = st.text_input("輸入統一編號、客戶名稱或客戶編號", key=f"{key_prefix}_od_cust_q",
+                          on_change=lambda: st.session_state.__setitem__("_od_open", True))   # 正在填訂檔：重整後保持展開
         if q.strip():
             try:
                 found = _search(q.strip())
@@ -1621,18 +1637,16 @@ def _order_customer(snap, key_prefix, last, bind_session):
                     st.rerun()
             elif found is not None:
                 st.info("查無此客戶，請到頁面最上方「➕ 新增客戶到 Ragic」。")
-    c1, c2 = st.columns(2)
     cat = cust.get("類別") or ""
     if cust.get("編號"):
-        c1.caption("🔗 以下由 Ragic 依客戶編號連動帶入（不在這裡改，要改請改客戶主檔）")
-        c1.caption(f"客戶類別：{cat or '⚠️ 主檔空白'}｜付款條件：{cust.get('付款條件') or '—'}｜"
-                   f"產業別：{cust.get('產業別') or '—'}｜統編：{cust.get('統編') or '—'}")
+        more.caption(f"客戶類別：{cat or '⚠️ 主檔空白'}｜付款條件：{cust.get('付款條件') or '—'}｜"
+                     f"產業別：{cust.get('產業別') or '—'}｜統編：{cust.get('統編') or '—'}（Ragic 依客戶編號帶入，要改請改客戶主檔）")
         if not cat:
-            c1.warning(f"客戶主檔 {cust['編號']} 的「客戶類別」空白：請到 Ragic 客戶表補上（直客／廣代…），再重新帶入客戶。")
+            st.warning(f"客戶主檔 {cust['編號']} 的「客戶類別」空白：請到 Ragic 客戶表補上（直客／廣代…），再重新帶入客戶。")
     base = list(cust.get("客服") or [])
     dcs = list(last.get("客服") or base)
     opts = list(dict.fromkeys(dcs + base + _options("客服")))
-    cserv = c2.multiselect("客服（可多選）", opts, default=dcs, key=f"{key_prefix}_od_cs", accept_new_options=True)
+    cserv = (more if dcs else st).multiselect("客服（可多選）", opts, default=dcs, key=f"{key_prefix}_od_cs", accept_new_options=True)
     return cat, cserv
 
 
@@ -1656,13 +1670,13 @@ def _material_inputs(key_prefix, update=False):
 
 
 def _sign_box(snap, key_prefix, prev_review):
-    st.markdown("**⓪ 客戶回簽檔**（送出必附）")
+    st.markdown("**② 客戶回簽檔**（必附）")
     no_cust = not (snap.get("customer") or {}).get("編號")
     sign = st.file_uploader("客戶回簽檔（送出必附）", type=["pdf", "jpg", "jpeg", "png"], key=f"{key_prefix}_od_sign",
                             disabled=no_cust, label_visibility="collapsed",
                             help="客戶回簽後的 CUE（PDF 或照片）；已送出過可不重傳，沿用上次的檔案。")
     if no_cust:
-        st.caption("⚠️ 請先在下方 ① 帶入 Ragic 客戶，才能上傳回簽檔。")
+        st.caption("⚠️ 請先在下方帶入 Ragic 客戶，才能上傳回簽檔。")
     if (prev_review or {}).get("signback") and not sign:
         st.caption(f"已附客戶回簽檔：{prev_review['signback']}")
     return sign
@@ -1672,7 +1686,7 @@ def _cue_box(snap, key_prefix, cue_saver, serial=""):
     """⓪ CUE號：先申請（或沿用已申請的）CUE號，再送出訂檔（spec docs/specs/訂檔流程_兩段式.md）。
     cue_saver(fn)：把 fn(快照副本) 改過的快照寫回 cue/2，回傳有 ok／error 的結果；None＝尚未存檔或有未存修改。"""
     from ragic_booking import order_from_cue as oc
-    st.markdown("**⓪ CUE號**（先申請 CUE號，再送出訂檔）")
+    st.markdown("**① CUE號**（必填）")
     ca = oc.current_cue(snap)
     if ca.get("cue_id"):
         info = "｜".join(f"{k} {ca[k]}" for k in ("客戶名稱", "產品名稱", "業務", "主管") if ca.get(k))
@@ -1685,7 +1699,7 @@ def _cue_box(snap, key_prefix, cue_saver, serial=""):
             _cue_save(cue_saver, lambda s: s.pop("cue_apply", None), f"已放棄 CUE號 {ca['cue_id']}，請到 Ragic 申請表刪除該筆。")
         return
     if not cue_saver:
-        st.caption("先按下方「💾 存檔到 Ragic」（且沒有未存的修改），才能申請 CUE號。")
+        st.caption("先按「💾 存檔到 Ragic」（且沒有未存的修改），才能申請 CUE號。")
         return
     cust = snap.get("customer") or {}
     miss = oc.missing(snap, [])["CUE號申請"]
@@ -1753,7 +1767,7 @@ def _cue_save(cue_saver, fn, msg):
 
 def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_session=True, cue_saver=None, serial=""):
     """訂檔資料（宜歆 10/21：缺欄要能就地補、寫清楚去哪填；spec docs/specs/訂檔資料補齊.md）。
-    ⓪ CUE號＋回簽檔 ① 客戶（搜尋帶入、客戶類別、客服）② 開票收款 ③ 播證／通知 ④ 收入 ⑤ 素材及需求。
+    只攤開沒有預設值的必填欄；其餘收在「✏️ 修改自動帶入的資料」。
     在這裡帶入的客戶會寫進 snap["customer"]（呼叫端送出時用同一份 snap）。
     回傳 {"params", "missing", "signback"} 供「送出訂檔」使用；欄位預設帶上次送出的值。"""
     import cue_store as cs
@@ -1771,114 +1785,110 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
                                                          "🧾 訂檔資料（客戶回簽後再展開填；送出即建立訂檔＝成交）")
     if st.session_state.get("_cue_msg"):
         st.info(st.session_state.pop("_cue_msg"))
-    # 出 CUE 階段預設收合（Danny 12-23）；CUE 管理直接送出時本來就是要填訂檔，才展開；剛申請完 CUE號 也保持展開
-    with st.expander(title, expanded=not bind_session or bool(st.session_state.get("_od_open"))):
+    # 出 CUE 階段預設收合（Danny 12-23）；CUE 管理本來就是要送訂檔，直接攤開；剛申請完 CUE號 也保持展開
+    box = st.expander(title, expanded=bool(st.session_state.get("_od_open"))) if bind_session else st.container(border=True)
+    with box:
         u = current_user() or {}
-        # CUE號、回簽檔是送出的兩個必要條件，並排放最上面（Danny 12-24）。
+        # 畫面只留必填、預覽、核對（Danny 12-24）：有預設值的欄位都收進 more；沒有預設的才放在外面要人填。
+        # 放哪裡只看「預設值」不看目前填的內容，免得填到一半欄位跳走。
         # 先畫上傳欄：申請 CUE號 會中途 rerun，上傳欄若還沒畫到，已選的檔會被清掉。
         c_cue, c_sign = st.columns(2, gap="large")
         with c_sign:
             sign = _sign_box(snap, key_prefix, prev_review)
         with c_cue:
             _cue_box(snap, key_prefix, cue_saver, serial=serial)
-        st.caption("🔄 自動取自 CUE（不用填）：平台、CUE表秒數、CUE表總檔數、執行起迄、產品名稱、波段數、"
-                   "收入子表（每平台＋秒數一列：檔數、實收未稅、業績年月、製作費）；通知部門／個人依平台。")
-        ccat, cserv = _order_customer(snap, key_prefix, last, bind_session)
-
-        if not bind_session:   # CUE 管理直接送出：發票資訊在這裡核對／補填（編輯模式在存檔區上方）
+        need = st.container()
+        more = st.expander("✏️ 修改自動帶入的資料（公司、收款日期、退佣、播證、收入、素材…；一般不用動）", expanded=False)
+        place = lambda ok: more if ok else need   # noqa: E731
+        with need:
+            ccat, cserv = _order_customer(snap, key_prefix, last, bind_session, more)
+        if not bind_session:   # CUE 管理：發票欄位業務都填好了就收起來；缺的、或正在處理異動時才攤開
             import invoice_ui
-            invoice_ui.render(snap, prefix=f"adminv{(snap.get('save_no') or '')}{snap.get('version', 0)}", expander=False)
+            from ragic_booking import order_change as ch
+            _inp = ii.input_of(snap)
+            done = not ii.missing(snap, _inp) and all(ii.order_dates(snap, _inp)) and not ch.active(snap)
+            with place(done):
+                invoice_ui.render(snap, prefix=f"adminv{(snap.get('save_no') or '')}{snap.get('version', 0)}")
         inv = ii.input_of(snap)
         inv_dates = ii.order_dates(snap, inv)
 
-        st.markdown("**② 開票收款**")
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4 = more.columns(4)
         opts = [""] + COMPANY_OPTIONS
         dflt = last.get("公司") or oc.default_company(snap)
-        company = c1.selectbox("公司", opts, index=opts.index(dflt) if dflt in opts else 0, key=f"{key_prefix}_od_company")
+        company = (c1 if dflt else need).selectbox("公司", opts, index=opts.index(dflt) if dflt in opts else 0, key=f"{key_prefix}_od_company")
         cats = oc.INCOME_CATEGORIES
         dcat2 = last.get("類別") if last.get("類別") in cats else oc.default_category(snap)
         category = c2.selectbox("收入類別", cats, index=cats.index(dcat2), key=f"{key_prefix}_od_cat",
                                 help="預設：公家機關客戶＝公家、統一相關＝統一、其餘商品；交換合約請改「交換」。")
         pays = oc.wave_pay_dates(snap)
-        pay = c3.date_input("收款日期" + ("（空白＝付款兌現日）" if any(pays) else ""), value=last.get("收款日期"),
-                            key=f"{key_prefix}_od_pay",
-                            help="填了就各波都用這天；空白則各波用 CUE 上的付款兌現日。打完日期請按 Enter 或點選日曆。")
-        c4.caption("發票開立日（取自 🧾 發票資訊）")
-        c4.markdown("／".join(dict.fromkeys(x or "未填" for x in inv_dates)) or "未填")
+        pay = (c3 if last.get("收款日期") or (pays and all(pays)) else need).date_input(
+            "收款日期" + ("（空白＝付款兌現日）" if any(pays) else ""), value=last.get("收款日期"), key=f"{key_prefix}_od_pay",
+            help="填了就各波都用這天；空白則各波用 CUE 上的付款兌現日。打完日期請按 Enter 或點選日曆。")
         cust = snap.get("customer") or {}
-        d1, d2, _sp = st.columns([1, 1, 2])
         disc = ii.order_disc(inv)
-        d1.caption("現折（取自 🧾 發票資訊）")
-        d1.markdown(f"{float(disc) * 100:g}%")
-        rebate = d2.text_input("退佣（小數，20% 填 0.2）", value=str(last.get("退佣") or oc.pct(cust.get("退佣")) or "0"),
+        rebate = c4.text_input("退佣（小數，20% 填 0.2）", value=str(last.get("退佣") or oc.pct(cust.get("退佣")) or "0"),
                                key=f"{key_prefix}_od_rebate", help="訂檔必填；預設帶客戶主檔的退佣%。")
-        if not pay and any(pays):
-            st.caption("收款日期依 CUE 付款兌現日：" + "；".join(
-                (f"第{i}波 " if len(pays) > 1 else "") + (d or "（無）") for i, d in enumerate(pays, 1)))
 
-        st.markdown("**③ 播證／通知**")
         waves = snap.get("waves", [])
         cert_default = oc.default_cert_name(snap)
         last_cert = last.get("播證名稱")
         same = True
-        if len(waves) > 1:
-            same = st.checkbox("各波播證名稱相同", value=not isinstance(last_cert, list), key=f"{key_prefix}_od_cert_same")
-        if same:
-            cert = st.text_input("電台播證開立名稱", value=last_cert if isinstance(last_cert, str) else "",
-                                 placeholder=cert_default or "廣告主-產品", key=f"{key_prefix}_od_cert",
-                                 help=f"留空＝{cert_default or '（客戶名稱、產品都空白，請填寫）'}；廣代案寫廣告主，不是代理商。"
-                                 ).strip()
-        else:
-            cert = []
-            for i, _w in enumerate(waves):
-                lv = last_cert[i] if isinstance(last_cert, list) and i < len(last_cert) else ""
-                cert.append(st.text_input(f"第{i + 1}波 電台播證開立名稱", value=lv, placeholder=cert_default,
-                                          key=f"{key_prefix}_od_cert_{i}").strip())
-        if same and not cert and cert_default:
-            st.caption(f"電台播證開立名稱留空＝{cert_default}")
+        with place(cert_default or last_cert):
+            if len(waves) > 1:
+                same = st.checkbox("各波播證名稱相同", value=not isinstance(last_cert, list), key=f"{key_prefix}_od_cert_same")
+            if same:
+                cert = st.text_input("電台播證開立名稱", value=last_cert if isinstance(last_cert, str) else "",
+                                     placeholder=cert_default or "廣告主-產品", key=f"{key_prefix}_od_cert",
+                                     help=f"留空＝{cert_default or '（客戶名稱、產品都空白，請填寫）'}；廣代案寫廣告主，不是代理商。"
+                                     ).strip()
+            else:
+                cert = []
+                for i, _w in enumerate(waves):
+                    lv = last_cert[i] if isinstance(last_cert, list) and i < len(last_cert) else ""
+                    cert.append(st.text_input(f"第{i + 1}波 電台播證開立名稱", value=lv, placeholder=cert_default,
+                                              key=f"{key_prefix}_od_cert_{i}").strip())
 
-        fmt = lambda d: d.strftime("%Y/%m/%d") if d else ""   # noqa: E731
-        st.markdown("**④ 訂檔收入相關資訊**（照 CUE 預填；可改格、可加列，例如廣播、其他）")
-        base = oc.build_orders(snap, applicant=u.get("name", ""), company=company, category=category,
-                               收款日期=fmt(pay), 發票開立日=inv_dates)
-        income = _income_editor(base, key_prefix)
-        stations = []
-        if any(r.get("平台細項") == "廣播" for rows in income for r in rows):
-            stations = st.multiselect("電台（平台有廣播才需要）", _order_opts("電台"), key=f"{key_prefix}_od_station",
-                                      accept_new_options=True)
-
-        st.markdown("**⑤ 素材及需求**")
-        materials = _material_inputs(key_prefix, update)
-        has_audio = any(m.get("音檔") for m in materials)
-        need_def = f"{_date.today():%m/%d} " + ("更新 CUE 表" if update else "提供訂檔CUE表+回簽") + (
-            f"及素材{sum(1 for m in materials if m.get('音檔'))}支" if has_audio else ("" if update else "，素材後補"))
-        need = st.text_input("需求或狀況說明（新增一列；可留白）", value=need_def, key=f"{key_prefix}_od_need",
-                             help="寫進訂檔「需求或狀況說明」子表；更新訂檔時是往下加一列，不會蓋掉營運寫的。")
-        m1, m2 = st.columns(2)
-        n_audio = sum(1 for m in materials if m.get("音檔"))
-        auto_note = oc.default_material_note(n_audio)
-        mat = m1.text_input("素材走法（選填）", value=str(last.get("素材走法") or ""), key=f"{key_prefix}_od_mat",
-                            placeholder=auto_note or "例：單支素材無走法／兩支素材平均輪播",
-                            help="留空＝依素材支數自動（1 支＝單支素材無走法、多支＝N支素材平均輪播）。")
-        mat = mat.strip() or auto_note
-        cw_def = list(last.get("文案") or ["無"])
-        cw = m2.multiselect("文案人員", list(dict.fromkeys(["無"] + cw_def)), default=cw_def, key=f"{key_prefix}_od_cw",
-                            accept_new_options=True, help="有請文案寫稿就選／輸入文案人員，沒有就是「無」。")
+        with more:
+            fmt = lambda d: d.strftime("%Y/%m/%d") if d else ""   # noqa: E731
+            st.markdown("**訂檔收入相關資訊**（照 CUE 預填；可改格、可加列，例如廣播、其他）")
+            base = oc.build_orders(snap, applicant=u.get("name", ""), company=company, category=category,
+                                   收款日期=fmt(pay), 發票開立日=inv_dates)
+            income = _income_editor(base, key_prefix)
+            stations = []
+            if any(r.get("平台細項") == "廣播" for rows in income for r in rows):
+                stations = st.multiselect("電台（平台有廣播才需要）", _order_opts("電台"), key=f"{key_prefix}_od_station",
+                                          accept_new_options=True)
+            st.markdown("**素材及需求**")
+            materials = _material_inputs(key_prefix, update)
+            has_audio = any(m.get("音檔") for m in materials)
+            need_def = f"{_date.today():%m/%d} " + ("更新 CUE 表" if update else "提供訂檔CUE表+回簽") + (
+                f"及素材{sum(1 for m in materials if m.get('音檔'))}支" if has_audio else ("" if update else "，素材後補"))
+            note = st.text_input("需求或狀況說明（新增一列；可留白）", value=need_def, key=f"{key_prefix}_od_need",
+                                 help="寫進訂檔「需求或狀況說明」子表；更新訂檔時是往下加一列，不會蓋掉營運寫的。")
+            m1, m2 = st.columns(2)
+            n_audio = sum(1 for m in materials if m.get("音檔"))
+            auto_note = oc.default_material_note(n_audio)
+            mat = m1.text_input("素材走法（選填）", value=str(last.get("素材走法") or ""), key=f"{key_prefix}_od_mat",
+                                placeholder=auto_note or "例：單支素材無走法／兩支素材平均輪播",
+                                help="留空＝依素材支數自動（1 支＝單支素材無走法、多支＝N支素材平均輪播）。")
+            mat = mat.strip() or auto_note
+            cw_def = list(last.get("文案") or ["無"])
+            cw = m2.multiselect("文案人員", list(dict.fromkeys(["無"] + cw_def)), default=cw_def, key=f"{key_prefix}_od_cw",
+                                accept_new_options=True, help="有請文案寫稿就選／輸入文案人員，沒有就是「無」。")
         later = [m["廣告篇名"] for m in materials if m.get("後補")]
-        if later and need.strip():
-            need = f"{need.strip()}（素材後補：{'、'.join(later)}）"
+        if later and note.strip():
+            note = f"{note.strip()}（素材後補：{'、'.join(later)}）"
         materials = [m for m in materials if not m.get("後補")]
         params = {"公司": company, "類別": category, "收款日期": pay, "發票開立日": inv_dates,
-                  "客戶類別": ccat, "客服": cserv, "播證名稱": cert, "需求說明": need.strip(),
+                  "客戶類別": ccat, "客服": cserv, "播證名稱": cert, "需求說明": note.strip(),
                   "現折": disc.strip(), "退佣": rebate.strip(), "文案": [x for x in cw if x] or ["無"],
                   "素材走法": mat.strip(), "素材": [m["廣告篇名"] for m in materials if not m.get("後補")],
                   "收入": income, "電台": stations}
         orders = _orders(snap, params, u.get("name", ""))
         if orders:
-            st.caption(f"通知（依平台自動）：{orders[0].通知部門}｜{'、'.join(orders[0].通知個人)}")
+            more.caption(f"通知（依平台自動）：{orders[0].通知部門}｜{'、'.join(orders[0].通知個人)}")
         _order_lines(orders)
-        if st.toggle("👀 預覽送出 Ragic 畫面", key=f"{key_prefix}_od_preview"):
+        if not bind_session and st.toggle("👀 預覽送出 Ragic 畫面", key=f"{key_prefix}_od_preview"):   # 編輯模式的預覽在下方
             _ragic_preview(orders, sign or (prev_review or {}).get("signback"), materials,
                            link={"產業別": (snap.get("customer") or {}).get("產業別", "")})
             st.markdown("**🧾 發票申請**")
@@ -1892,12 +1902,5 @@ def render_order_preview(snap, key_prefix, prev_review=None, update=False, bind_
         gap = ii.order_gap(snap, orders, inv)
         if gap:
             st.warning("⚠️ " + gap)
-        if missing:
-            st.warning("送出前還缺：\n" + "\n".join(f"- {x}" for x in missing))
-        else:
-            st.success("訂檔必填欄位齊全。")
-        with st.popover("檢視將寫入 Ragic 的欄位"):
-            st.json({"CUE號申請（forms13/4）": oc.cue_apply_payload(snap, u.get("name", "")),
-                     "訂檔（forms12/17）": [rf.order_payload_json(d) for d in orders]})
         out = {"params": params, "missing": missing, "signback": sign, "materials": materials, "orders": orders}
     return out

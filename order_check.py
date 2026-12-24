@@ -34,7 +34,7 @@ def customer_warning(cust):
     import invoice_info as ii
     if (cust or {}).get("編號") and not ii.tax_ok(cust.get("統編")):      # 主檔約 16% 是「-」「_」等代用值
         st.warning(f"⚠️ 客戶 {cust['編號']} 的 Ragic 主檔統編是「{cust.get('統編') or '空白'}」，不能開發票。"
-                   "請跟客戶要正確統編，填在「🧾 發票資訊」。")
+                   "請跟客戶要正確統編，填在「發票統編」。")
 
 
 # ---------------------------------------------------------------- 核對清單

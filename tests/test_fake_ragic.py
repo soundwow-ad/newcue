@@ -141,4 +141,4 @@ def test_交換案除佣乘三成(fake, tmp_path):
 def test_沒填發票開立日要列為缺項(fake):
     snap = _snap(rf.search_customers("測試餅乾")[0])
     miss = oc.missing(snap, oc.build_orders(snap, applicant="x", company="東吳", 收款日期="2027/03/31"))["訂檔"]
-    assert any("發票開立日（🧾 發票資訊）" in m for m in miss)
+    assert any("發票開立日（發票欄位）" in m for m in miss)

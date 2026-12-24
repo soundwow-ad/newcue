@@ -343,10 +343,8 @@ def test_sales_cannot_apply_cue_or_book():
     at.run()
     _ok(at)
     assert _rec(at)["rid"]                                                        # 存檔照常
-    btn = at.button(key="simple_save_cue_apply")
-    assert btn.disabled and "限客服／主管操作" in btn.help
-    btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "限客服／主管操作" in btn.help
+    assert not _has(at, "simple_save_cue_apply") and not _has(at, "simple_save_submit")   # 業務不顯示訂檔欄位與送出鈕
+    assert any("由客服到" in i.value for i in at.info)
     assert "_fake_booking_calls" not in at.session_state                         # 沒有任何 CUE號／訂檔呼叫
 
 
@@ -440,10 +438,10 @@ def test_order_panel_inline_customer_and_fields():
     """宜歆 10/21：缺客戶編號等找不到去哪填 → 訂檔區直接搜尋帶入客戶、補客戶類別，播證名稱預設廣告主-產品。"""
     at = _app("簡易模式", _fake_customers=[dict(CUSTOMER, 類別="")], _fake_sign=True)
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "客戶編號（① 客戶：搜尋帶入）" in btn.help
+    assert btn.disabled and "客戶編號（訂檔區搜尋帶入）" in btn.help
     at.text_input(key="simple_save_od_cust_q").input("客戶甲").run()
     at.button(key="simple_save_od_cust_apply").click().run()
-    at.run()
+    _after_rerun(at, inv_w_disc_any=None)
     _ok(at)
     assert at.session_state["ragic_customer"]["編號"] == "C01399"
     assert at.session_state["simple_client"] == "客戶甲股份有限公司"            # 上方空白的客戶名稱回填
@@ -453,15 +451,14 @@ def test_order_panel_inline_customer_and_fields():
     at.run()
     assert "素材後補" in at.text_input(key="simple_save_od_need").value                # 沒放素材 → 預設寫素材後補
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "CUE號（在 ⓪ 先申請" in btn.help                     # 兩段式：先申請 CUE號
+    assert btn.disabled and "CUE號（先申請" in btn.help                     # 兩段式：先申請 CUE號
     _apply_cue(at, "simple_save")                                              # 存檔 → 申請（AppTest 重跑會清欄位，故先做）
     assert at.session_state["_fake_booking_calls"][0] == ("apply", "S" + _rec(at)["rid"])   # 帶存檔模擬編號
     at.text_area(key="simple_save_od_mat_names").input("B篇.30秒").run()             # 只有篇名、素材後補
-    at.toggle(key="simple_save_od_preview").set_value(True).run()                  # 仿 Ragic 預覽
     _ok(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     btn = at.button(key="simple_save_submit")
-    assert btn.disabled and "發票開立日（🧾 發票資訊）" in btn.help and "現折開立方式" in btn.help
+    assert btn.disabled and "發票開立日（發票欄位）" in btn.help and "現折開立方式" in btn.help
     _fill_invoice(at)
     at.text_input(key="simple_save_od_need").input("10/21 提供CUE+回簽").run()
     _confirm(at)
@@ -1177,3 +1174,37 @@ def test_客服登入先到CUE管理_只帶一次():
     at.session_state["cue_mode"] = "簡易模式"
     at.run()
     assert at.session_state["cue_mode"] == "簡易模式"
+
+
+def test_換客戶_現折與發票欄位跟著新客戶():
+    """有現折的客戶選過「扣現折後開」後換成沒現折的，不能沿用舊客戶的現折、抬頭、統編。"""
+    at = _app("專案CUE", ragic_customer=dict(CUSTOMER), fp_client="客戶甲")
+    at.radio(key="inv_w_disc").set_value("扣現折後開").run()
+    at.text_input(key="inv_w_title").input("別的抬頭").run()
+    at.session_state["ragic_customer"] = dict(CUSTOMER, 編號="C2", 名稱="客戶乙", 現折="")
+    at.run()
+    at.button(key="fp_save_btn").click().run()
+    _ok(at)
+    inp = _rec(at)["snap"]["invoice"]["input"]
+    assert inp["disc"] == "沒有現折" and not inp["rate"] and inp["title"] == ""
+
+
+def test_主檔統編不能用_表頭直接補():
+    at = _app("專案CUE", ragic_customer=dict(CUSTOMER, 統編="-", 現折=""), fp_client="客戶甲")
+    at.text_input(key="inv_w_tax").input("12345675").run()
+    at.button(key="fp_save_btn").click().run()
+    _ok(at)
+    assert _rec(at)["snap"]["invoice"]["items"][0]["tax"] == "12345675"
+
+
+def test_CUE管理_發票填好就收合_沒填才攤開():
+    at = _app("專案CUE", ragic_customer=dict(CUSTOMER, 現折=""), fp_client="客戶甲")
+    at.button(key="fp_save_btn").click().run()
+    at.session_state["cue_mode"] = "CUE 管理"
+    at.run()
+    _ok(at)
+    key = next(d.key for d in at.date_input if str(d.key).startswith("adminv"))
+    inside = lambda: any(d.key.startswith("adminv") for e in at.expander for d in e.date_input if "修改自動帶入" in e.label)   # noqa: E731
+    assert not inside()
+    at.date_input(key=key).set_value(date(2027, 2, 12)).run()
+    assert not inside()                                    # 填完不會跳走

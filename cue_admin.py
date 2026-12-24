@@ -302,7 +302,7 @@ def _submit_box(rec, snap):
         st.caption("⚠️ 還不能送出，尚缺：" + "、".join(block))
     label = "📨 送出異動" if ch.active(snap) else "📨 補送訂檔" if snap.get("booking") else "📨 送出訂檔（成交）"
     if not st.button(label, key="adm_submit", disabled=bool(block),
-                     help=("尚缺：" + "、".join(block)) if block else "以 ⓪ 的 CUE號 建立各波訂檔，算成交。"):
+                     help=("尚缺：" + "、".join(block)) if block else "以上面的 CUE號 建立各波訂檔，算成交。"):
         return
     val = rec.get(RAGIC_MAP["file_xls"])
     val = val[0] if isinstance(val, list) and val else val
