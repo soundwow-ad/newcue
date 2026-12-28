@@ -210,7 +210,7 @@ def test_daypart_column_fits_long_text(fmt):
     xlsx = generate_excel_from_scratch(fmt, NY["start"], NY["end"], "客戶", "", "產品", rows, ["1.測試"],
                                        300000, 0, "承辦人", 501975)
     ws = load_workbook(io.BytesIO(xlsx)).worksheets[0]
-    assert ws.column_dimensions["D"].width == _daypart_width(rows, 0) > 30
+    assert ws.column_dimensions["D"].width >= _daypart_width(rows, 0) > 30   # 12-24 col_autofit 可能再加寬
     assert _daypart_width([{"daypart": "07-23"}], 20.0) == 20.0
 
 

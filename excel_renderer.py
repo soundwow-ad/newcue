@@ -979,6 +979,7 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
         
     # Main Execution of Excel Generation
     own_wb = wb is None
+    _pre_sheets = [] if own_wb else list(wb.worksheets)
     if own_wb:
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -1044,6 +1045,12 @@ def render_excel_into(format_type, start_dt, end_dt, client_name, tax_id, produc
             render_shenghuo_optimized(ws, start_dt, end_dt, rows, final_budget_val, prod_cost)
         else:
             render_bolin_optimized(ws, start_dt, end_dt, rows, final_budget_val, prod_cost)
+
+    # 表格內字放不下就加寬欄（12-24 Cristy：全部格式字都不要被切掉、擠成兩行；col_autofit.py）
+    import col_autofit as _caf
+    for _ws in wb.worksheets:
+        if _ws not in _pre_sheets:
+            _caf.autofit(_ws)
 
     if not own_wb:
         return None

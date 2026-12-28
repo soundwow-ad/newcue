@@ -267,6 +267,9 @@ def build_excel(d, logo_bytes=None):
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 1
     ws.print_area = f"A1:J{T + 4 + len(_rem)}"
     buf = io.BytesIO()
+    import col_autofit as _caf   # 12-28：秒數規格等字放不下就加寬（Cristy：字不要被切掉）
+    for _ws in wb.worksheets:
+        _caf.autofit(_ws)
     wb.save(buf)
     return buf.getvalue()
 

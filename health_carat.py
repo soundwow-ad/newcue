@@ -207,6 +207,9 @@ def build_excel(d, made=None):
         first = False
         _fill_sheet(ws, d, start, end, pairs, [items[i] for i, _r in pairs], made)
     buf = io.BytesIO()
+    import col_autofit as _caf   # 12-28：秒數規格等字放不下就加寬（Cristy：字不要被切掉）
+    for _ws in wb.worksheets:
+        _caf.autofit(_ws)
     wb.save(buf)
     return buf.getvalue()
 

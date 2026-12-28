@@ -777,6 +777,9 @@ def generate_agency_excel(model, made_date=None):
             _render_2008(wb, sheet, model, made_date)
     if not wb.worksheets:
         wb.create_sheet(title="空")
+    import col_autofit as _caf   # 12-24：字放不下就加寬（2008 合計列三位數每日格會變 ##）
+    for _ws in wb.worksheets:
+        _caf.autofit(_ws)
     bio = BytesIO()
     wb.save(bio)
     return fill_formula_cache(bio.getvalue())
