@@ -3,7 +3,7 @@
 import pytest
 
 from calculator import calculate_plan_data
-from estimate import MODE_BUDGET, estimate_line
+from estimate_v2 import MODE_BUDGET, estimate_line
 from utils import billing_seconds, get_sec_factor
 
 REGS = ["北區", "桃竹苗", "中區", "雲嘉南", "高屏", "東區"]

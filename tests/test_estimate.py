@@ -4,7 +4,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from calculator import calculate_plan_data
-from estimate import MODE_BUDGET, MODE_SPOTS, estimate_line
+from estimate_v2 import MODE_BUDGET, MODE_SPOTS, estimate_line
 
 REGS = ["北區", "桃竹苗", "中區", "雲嘉南", "高屏", "東區"]
 
@@ -67,7 +67,7 @@ def test_錯誤輸入():
 
 
 def _script():
-    from estimate import render_estimate
+    from estimate_v2 import render_estimate
     db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480, "\u5168\u7701": [400000, 300000]}}
     from config import REGIONS_ORDER
     render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}}, store_counts={r: 100 for r in REGIONS_ORDER})
@@ -93,7 +93,7 @@ STORES = {**{r: 100 + i for i, r in enumerate(REGS)}, **{f"新鮮視_{r}": 50 + 
     ("萬家福．樂家康", "家樂福", "全省", 30, 300000),
 ])
 def test_人流同一般CUE(plat, media, region, sec, budget):
-    from estimate import add_reach
+    from estimate_v2 import add_reach
     from simple_reach import compute_reach_from_rows
     r = estimate_line(plat, region, sec, budget, MODE_BUDGET, _db(), FACTORS)
     add_reach(r, STORES, 30)
@@ -117,7 +117,7 @@ def test_健康視同健康視CUE():
 
 def _script_health():
     from config import REGIONS_ORDER
-    from estimate import render_estimate
+    from estimate_v2 import render_estimate
     db = {"\u5168\u5bb6\u5ee3\u64ad": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 480}, "Std_Spots": 480,
                                      "\u5168\u7701": [400000, 300000]}}
     render_estimate(db, {"\u5168\u5bb6\u5ee3\u64ad": {20: 1.0}}, store_counts={r: 100 for r in REGIONS_ORDER})
@@ -153,7 +153,7 @@ def test_畫面_下拉新增刪除():
 
 
 def _script_fv():
-    from estimate import render_estimate
+    from estimate_v2 import render_estimate
     db = {"\u65b0\u9bae\u8996": {"Day_Part": "x", "_Region_Std_Spots": {"\u5168\u7701": 504}, "Std_Spots": 504,
                                "\u5168\u7701": [500000, 360000]}}
     render_estimate(db, {"\u65b0\u9bae\u8996": {5: 0.5, 10: 1.0, 20: 2.0, 30: 3.0}})
@@ -170,13 +170,13 @@ def test_畫面_新鮮視自填秒數():
 
 def test_稅金與含稅():
     # 12-29 業務：未稅後面加稅金 5%、含稅金額
-    from estimate import vat
+    from estimate_v2 import vat
     assert vat(51429) == 2571 and vat(100000) == 5000 and vat(10) == 1   # 0.5 進位
 
 
 def test_店數螢幕數():
     # 12-29 業務：區域旁顯示店數／螢幕數（新鮮視算面、其他算店；全省＝六區加總）
-    from estimate import store_text
+    from estimate_v2 import store_text
     fam = estimate_line("全家廣播", "全省", 20, 640000, MODE_BUDGET, _db(), FACTORS)
     assert store_text(fam, STORES) == f"{sum(100 + i for i in range(len(REGS))):,}店"
     fv = estimate_line("新鮮視", "北區", 20, 99999, MODE_BUDGET, _db(), FACTORS)

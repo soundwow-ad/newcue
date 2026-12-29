@@ -1536,7 +1536,7 @@ def main():
             return
         if cue_mode == "預估核算":   # 不需客戶關卡、不存檔（新模組，避免 Cloud 舊模組問題）
             import inspect
-            from estimate import render_estimate
+            from estimate_v2 import render_estimate   # 12-29 新模組名，Cloud 免 Reboot 即生效
             from data_loader import load_health_pricing_from_cloud
             params = inspect.signature(render_estimate).parameters
             kw = {"store_counts": STORE_COUNTS_NUM, "health_pricing": load_health_pricing_from_cloud(GSHEET_SHARE_URL)}
