@@ -166,9 +166,10 @@ def _abstract_2008(ws, model):
 
 
 def _fees_2008(ws, sheet, formulas):
+    # ROUND 同值版四捨五入（simple_model.rhu），Excel 重算後與快取值一致（12-29 公式版給下載）
     f = sheet.fees
     labels = ["Budget (net)：", "AC %：", "5% Tax ：", "TOTAL ："]
-    vals_f = ["=G11", "=G17*0.03", "=SUM(G17:G18)*0.05", "=SUM(G17:G19)"]
+    vals_f = ["=G11", "=ROUND(G17*0.03,0)", "=ROUND(SUM(G17:G18)*0.05,0)", "=SUM(G17:G19)"]
     vals_v = [sheet.budget, f["ac"], f["tax"], f["total"]]
     for i in range(4):
         _w(ws, 17 + i, 6, labels[i])
@@ -391,7 +392,7 @@ def _fill_carat_fam(ws, model, sheet, FIRST, LAST, formulas):
     _w(ws, 14, 9, "Sub-Total"); _w(ws, 14, 10, "=J8" if formulas else budget)
     _w(ws, 15, 9, "A.C     3%"); _w(ws, 15, 10, "-")
     _w(ws, 16, 9, "VAT    5%")
-    _w(ws, 16, 10, "=SUM(J14:J15)*5%" if formulas else sheet.fees["vat"])
+    _w(ws, 16, 10, "=ROUND(SUM(J14:J15)*5%,0)" if formulas else sheet.fees["vat"])
     _w(ws, 17, 9, "Grand-Total")
     _w(ws, 17, 10, "=SUM(J14:J16)" if formulas else sheet.fees["grand"])
     _agency_reach(ws, sheet, [17, 18, 19])   # 費用區左側（Grand 列以下 A 欄，範本空白）
@@ -417,7 +418,7 @@ def _fill_carat_wjf(ws, model, sheet, FIRST, LAST, formulas):
     _w(ws, 11, 9, "Sub-Total"); _w(ws, 11, 10, "=J8" if formulas else budget)
     _w(ws, 12, 9, "A.C     3%"); _w(ws, 12, 10, "-")
     _w(ws, 13, 9, "VAT    5%")
-    _w(ws, 13, 10, "=SUM(J11:J12)*5%" if formulas else sheet.fees["vat"])
+    _w(ws, 13, 10, "=ROUND(SUM(J11:J12)*5%,0)" if formulas else sheet.fees["vat"])
     _w(ws, 14, 9, "Grand-Total")
     _w(ws, 14, 10, "=SUM(J11:J13)" if formulas else sheet.fees["grand"])
     _w(ws, 14, 1, "媒體總價值(NET)")

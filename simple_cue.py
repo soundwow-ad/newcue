@@ -465,6 +465,18 @@ def cue_store_from(d):
     return cs.from_jsonable(d)
 
 
+def _agency_dl_xlsx(model, xlsx_val):
+    """代理商 2008／凱絡：下載／存檔的 Excel 給公式版（點進去看得到算法），補值版當快取值
+    （受保護檢視不空白；12-29 Cristy：凱絡-純喫茶下載後沒公式）。其他組合、失敗時照舊給值版。"""
+    if getattr(model, "family", "") not in ("2008", "carat"):
+        return xlsx_val
+    try:
+        from xlsx_formula_values import merge_formula_values
+        return merge_formula_values(se.render(model, formulas=True), xlsx_val)
+    except Exception:  # noqa: BLE001
+        return xlsx_val
+
+
 def _picked_files(model, sheet, fmt, fname, transform=None, sales_full=""):
     """只含採用秒數版那一張的 Excel／PDF（存檔附件與下載用）。
     預覽仍列出所有秒數版給業務比較，但給客戶的檔案只留選定的那一張（宜歆回饋）。"""
@@ -475,7 +487,9 @@ def _picked_files(model, sheet, fmt, fname, transform=None, sales_full=""):
         xlsx = se.render(sub, formulas=False)
     pdf = None
     if spv.has_soffice():
-        pdf, _tag, _msg = xlsx_bytes_to_pdf_bytes(xlsx, fname)
+        pdf, _tag, _msg = xlsx_bytes_to_pdf_bytes(xlsx, fname)   # PDF 用值版
+    if fmt == "東吳" and not transform:
+        xlsx = _agency_dl_xlsx(sub, xlsx)
     return {"xlsx": (fname, xlsx),
             "pdf": (safe_filename(fname.replace(".xlsx", ".pdf")), pdf) if pdf else None}
 
@@ -510,7 +524,7 @@ def _save_to_ragic(model, is_agency, fmt, fname, xlsx_val, pdf, *, combo_key, ov
     snap = cs.make_snapshot(mode, header, [{"label": "", "start": model.start, "end": model.end, "rows": rows}],
                             restore=restore, customer=st.session_state.get(ragic_ui.SS_CUSTOMER))
     if len(model.sheets) == 1:
-        files = {"xlsx": (fname, xlsx_val),
+        files = {"xlsx": (fname, _agency_dl_xlsx(model, xlsx_val) if fmt == "東吳" and not transform else xlsx_val),
                  "pdf": (safe_filename(fname.replace(".xlsx", ".pdf")), pdf) if pdf else None}
     else:   # 多秒數版：只輸出採用的那一張（存檔／下載時才產生）
         files = lambda: _picked_files(model, sheet, fmt, fname, transform, sales_full)  # noqa: E731
