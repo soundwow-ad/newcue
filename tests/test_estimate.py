@@ -76,11 +76,11 @@ def _script():
 def test_畫面():
     at = AppTest.from_function(_script, default_timeout=60).run()
     assert not at.exception, at.exception
-    assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)
+    assert any(m.label == "實收預估合計（未稅）" and m.value == "$100,000" for m in at.metric)
     assert any(m.label == "總曝光次數" and m.value == "96,000" for m in at.metric)   # 600 店 × 160 檔
     at.radio(key="est_mode").set_value("檔次 → 預算").run()
     assert not at.exception, at.exception
-    assert any(m.label == "實收預估合計" and m.value == "$62,500" for m in at.metric)
+    assert any(m.label == "實收預估合計（未稅）" and m.value == "$62,500" for m in at.metric)
 
 
 STORES = {**{r: 100 + i for i, r in enumerate(REGS)}, **{f"新鮮視_{r}": 50 + i for i, r in enumerate(REGS)},
@@ -132,7 +132,7 @@ def test_畫面_健康視():
     at.run()
     assert not at.exception, at.exception
     assert not at.warning, [w.value for w in at.warning]
-    assert any(m.label == "實收預估合計" and m.value == "$350,000" for m in at.metric)
+    assert any(m.label == "實收預估合計（未稅）" and m.value == "$350,000" for m in at.metric)
     assert any(m.label == "總曝光次數" and m.value == "416,000" for m in at.metric)   # 96,000 + 健康視 320,000
 
 
@@ -142,14 +142,14 @@ def test_畫面_下拉新增刪除():
     at.button(key="est_add").click().run()
     assert not at.exception, at.exception
     assert at.session_state["est_ids"] == [0, 1]
-    assert any(m.label == "實收預估合計" and m.value == "$200,000" for m in at.metric)
+    assert any(m.label == "實收預估合計（未稅）" and m.value == "$200,000" for m in at.metric)
     at.selectbox(key="est_p_1").set_value("萬家福．樂家康").run()
     assert not [sb for sb in at.selectbox if sb.key == "est_r_1"]           # 只有全省、不顯示區域選單
     at.selectbox(key="est_p_1").set_value("新鮮視").run()
     assert [sb for sb in at.selectbox if sb.key == "est_r_1"]                # 新鮮視可選區域
     at.button(key="est_del_1").click().run()
     assert at.session_state["est_ids"] == [0]
-    assert any(m.label == "實收預估合計" and m.value == "$100,000" for m in at.metric)
+    assert any(m.label == "實收預估合計（未稅）" and m.value == "$100,000" for m in at.metric)
 
 
 def _script_fv():
@@ -166,3 +166,34 @@ def test_畫面_新鮮視自填秒數():
     at.number_input(key="est_sn_0").set_value(83).run()
     assert not at.exception, at.exception
     assert any(m.label == "總檔次" and m.value == "18" for m in at.metric)   # 100,000 ÷ (360000/504×8.5) → 17 → 補偶數 18
+
+
+def test_稅金與含稅():
+    # 12-29 業務：未稅後面加稅金 5%、含稅金額
+    from estimate import vat
+    assert vat(51429) == 2571 and vat(100000) == 5000 and vat(10) == 1   # 0.5 進位
+
+
+def test_店數螢幕數():
+    # 12-29 業務：區域旁顯示店數／螢幕數（新鮮視算面、其他算店；全省＝六區加總）
+    from estimate import store_text
+    fam = estimate_line("全家廣播", "全省", 20, 640000, MODE_BUDGET, _db(), FACTORS)
+    assert store_text(fam, STORES) == f"{sum(100 + i for i in range(len(REGS))):,}店"
+    fv = estimate_line("新鮮視", "北區", 20, 99999, MODE_BUDGET, _db(), FACTORS)
+    assert store_text(fv, STORES) == f"{STORES['新鮮視_北區']}面"
+    wjf = estimate_line("萬家福．樂家康", "全省", 30, 300000, MODE_BUDGET, _db(), FACTORS)
+    assert store_text(wjf, STORES) == "量販 120店／超市 220店"
+    hl = estimate_line("全民健康視", "全省", 15, 250000, MODE_BUDGET, _db(), FACTORS)
+    assert store_text(hl, STORES) == "300+面"
+    assert store_text(fam, None) == "—"
+
+
+def test_畫面_稅金欄與店數():
+    at = AppTest.from_function(_script, default_timeout=60).run()
+    assert not at.exception, at.exception
+    assert any(m.label == "稅金 5%" and m.value == "$5,000" for m in at.metric)
+    assert any(m.label == "含稅合計" and m.value == "$105,000" for m in at.metric)
+    df = at.dataframe[0].value
+    assert list(df.columns[:3]) == ["平台", "區域", "店數／螢幕"]
+    assert {"實收（未稅）", "稅金 5%", "含稅金額"} <= set(df.columns)
+    assert df.iloc[0]["店數／螢幕"] == "600店" and df.iloc[0]["含稅金額"] == "105,000"

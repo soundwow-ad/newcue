@@ -62,6 +62,31 @@ def reach_rows(res, store_counts):
     return [{"media": media, "region": r, "program_num": sc.get(key(r), 0), "spots": res["檔次"]} for r in regs]
 
 
+VAT_RATE = 0.05
+
+
+def vat(net):
+    """稅金 5%，四捨五入到元（同 CUE 的 VAT）。"""
+    return int(net * VAT_RATE + 0.5)
+
+
+def store_text(res, store_counts):
+    """區域旁的店數／螢幕數（12-29 業務）：全家廣播、萬家福．樂家康算店，新鮮視算面（同 CUE 上的寫法）；
+    全省＝六區加總；健康視固定 300+面；查不到回「—」。"""
+    if res.get("health"):
+        return "300+面"
+    if not store_counts:
+        return "—"
+    rows = reach_rows(res, store_counts)
+    if PLATFORMS.get(res["平台"]) == "家樂福":
+        h, s = (int(r["program_num"] or 0) for r in rows)
+        return f"量販 {h:,}店／超市 {s:,}店" if h or s else "—"
+    n = sum(int(r["program_num"] or 0) for r in rows)
+    if not n:
+        return "—"
+    return f"{n:,}面" if PLATFORMS.get(res["平台"]) == "新鮮視" else f"{n:,}店"
+
+
 def add_reach(res, store_counts, days=30):
     """在核算結果加上 曝光、人流（公式同 CUE 上的預估曝光／人流）；回傳展開的 rows 供合計。"""
     rows = reach_rows(res, store_counts)
@@ -220,14 +245,23 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
         if show_reach:
             reach = {"曝光": f"{r['曝光']:,}" if "曝光" in r else "—",
                      "人流": f"{r['人流']:,}" if "人流" in r else "—"}
-        table.append({"平台": r["平台"], "區域": region_display(r["區域"]), "秒數": f"{r['秒數']}秒", **row,
-                      "實收預估": f"{r['實收']:,}", "定價": f"{r['定價']:,}", **reach, "備註": r.get("note", "")})
-    st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True)
+        table.append({"平台": r["平台"], "區域": region_display(r["區域"]),
+                      "店數／螢幕": store_text(r, store_counts), "秒數": f"{r['秒數']}秒", **row,
+                      "實收（未稅）": f"{r['實收']:,}", "稅金 5%": f"{vat(r['實收']):,}",
+                      "含稅金額": f"{r['實收'] + vat(r['實收']):,}",
+                      "定價": f"{r['定價']:,}", **reach, "備註": r.get("note", "")})
+    st.dataframe(pd.DataFrame(table), hide_index=True, use_container_width=True,
+                 column_config={"區域": st.column_config.TextColumn(width="medium"),
+                                "店數／螢幕": st.column_config.TextColumn(width="medium")})
     tot_net, tot_list = sum(r["實收"] for r in results), sum(r["定價"] for r in results)
+    tot_vat = vat(tot_net)   # 合計稅金照總額算（同 CUE），可能與各列稅金加總差 1 元
     m1, m2, m3 = st.columns(3)
-    m1.metric("實收預估合計", f"${tot_net:,}")
-    m2.metric("定價合計", f"${tot_list:,}")
-    m3.metric("總檔次", f"{sum(r['檔次'] for r in results):,}")
+    m1.metric("實收預估合計（未稅）", f"${tot_net:,}")
+    m2.metric("稅金 5%", f"${tot_vat:,}")
+    m3.metric("含稅合計", f"${tot_net + tot_vat:,}")
+    m6, m7, _ = st.columns(3)
+    m6.metric("定價合計", f"${tot_list:,}")
+    m7.metric("總檔次", f"{sum(r['檔次'] for r in results):,}")
     health_imp = sum(r["曝光"] for r in results if r.get("health"))
     if all_rows or health_imp:
         reach = compute_reach_from_rows(all_rows, days)["total"] if all_rows else {"impressions": 0, "traffic": 0}
@@ -237,4 +271,4 @@ def render_estimate(pricing_db, sec_factors, store_counts=None, health_pricing=N
             m5.metric("曝光期間店舖總人流", f"{int(reach['traffic'] + 0.5):,}")
         st.caption("曝光＝店數×檔次；人流公式同 CUE 上的預估曝光／人流（萬家福．樂家康曝光為固定值，同平台多列只算一次）。"
                    + ("全民健康視曝光已含在總曝光，無人流。" if health_imp else ""))
-    st.caption("實收未稅、不含製作費。正式出 CUE 請到「簡易模式」或「一般CUE」。")
+    st.caption("實收未稅、不含製作費；含稅＝實收＋5% 稅金。正式出 CUE 請到「簡易模式」或「一般CUE」。")
